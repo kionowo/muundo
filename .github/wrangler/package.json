@@ -1,0 +1,9 @@
+{
+  "name": "muundo-docs-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned Wrangler for the docs.muundo.dev direct upload. Not a dependency of muundo itself.",
+  "dependencies": {
+    "wrangler": "4.177.0"
+  }
+}

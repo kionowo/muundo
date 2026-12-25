@@ -1,0 +1,22 @@
+[package]
+name = "muundo-tree-sitter-kotlin-ng"
+description = "Kotlin grammar for tree-sitter, vendored by muundo with two scanner fixes"
+version = "1.1.0-muundo.2"
+license = "MIT"
+edition = "2021"
+repository = "https://github.com/kionowo/muundo"
+readme = "README.md"
+build = "bindings/rust/build.rs"
+
+[lib]
+name = "tree_sitter_kotlin_ng"
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+tree-sitter = "0.27"

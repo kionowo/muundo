@@ -1,0 +1,73 @@
+name: rust-style
+
+# Formatting and lints. SEPARATE from `rust-tests` on purpose: that workflow
+# answers "does it work", this one answers "is it written the way this repo
+# writes things", and mixing them makes a style nit look like a broken build.
+#
+# Both checks are ENFORCING: the repo was brought to zero deviations and zero
+# warnings first (`cargo fmt --all` in one commit, then the 55 warnings), so a
+# red check here means something new was introduced, not that the baseline was
+# always red. Mark this a required status check in the branch-protection
+# settings — that is a repo setting, not expressible in-file.
+#
+# No Windows job: style is platform-independent, and a second runner would
+# spend minutes proving the same thing twice.
+# Minutes: runs on demand to save CI minutes - a manual run, [ci] in the
+# commit message, or a pull request labelled ci.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/rust-style.yml"
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/rust-style.yml"
+
+# Least privilege for the automatic GITHUB_TOKEN: this job reads the code and
+# runs fmt and clippy, and writes nothing back.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  style:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    name: fmt + clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install the toolchain with rustfmt and clippy
+        run: rustup component add rustfmt clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: cargo fmt
+        run: cargo fmt --all -- --check
+
+      # Each published package carries LICENSE and NOTICE as plain copies of
+      # the root's; a copy left behind would ship an outdated notice.
+      - name: licence copies match the root
+        run: |
+          for f in $(git ls-files '*/LICENSE' '*/NOTICE' | grep -v '^grammars/'); do
+            cmp -s "$f" "$(basename "$f")" || { echo "::error file=$f::differs from the root $(basename "$f")"; exit 1; }
+          done
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings

@@ -1,0 +1,23 @@
+# Third-party licences
+
+The `muundo`, `muundo-server` and `muundo-mcp` binaries link the crates below.
+Each is listed under its licence, followed by that licence's text. muundo's
+own licence is in `LICENSE`.
+
+{{#each overview}}
+- {{{name}}}: {{count}} crate(s)
+{{/each}}
+
+{{#each licenses}}
+## {{{name}}}
+
+Used by:
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}

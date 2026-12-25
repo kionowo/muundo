@@ -1,0 +1,44 @@
+{
+  "name": "@muundo/client",
+  "version": "0.1.0",
+  "description": "Thin HTTP client for the muundo analysis server (muundo-server)",
+  "keywords": ["muundo", "code-analysis", "static-analysis", "call-graph", "client"],
+  "homepage": "https://muundo.dev",
+  "bugs": {
+    "url": "https://github.com/kionowo/muundo/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kionowo/muundo.git",
+    "directory": "sdks/typescript"
+  },
+  "license": "Apache-2.0",
+  "author": "Kionowo",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "src", "LICENSE", "NOTICE"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

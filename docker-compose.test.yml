@@ -1,0 +1,54 @@
+# The image tag is PINNED and must match the RUST_VERSION in Dockerfile — see
+# the TOOLCHAIN POLICY comment there before changing either.
+services:
+  rust-dev:
+    image: rust:1.97.1
+    container_name: tais-muundo-dev
+    environment:
+      - RUST_BACKTRACE=1
+      - CARGO_INCREMENTAL=1
+      - PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - cargo-target:/workspace/target
+    working_dir: /workspace
+    command: sleep infinity
+    networks:
+      - tais-muundo-network
+
+  rust-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+    container_name: tais-muundo-test
+    environment:
+      - RUST_BACKTRACE=1
+      - PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - cargo-target:/workspace/target
+    working_dir: /workspace
+    # `--all-targets` runs EVERY target across the workspace — library unit
+    # tests, BINARY unit tests (the #[cfg(test)] modules in server/src/main.rs and
+    # cli/src/main.rs), and INTEGRATION tests (cli/tests/exit_codes.rs). `--lib`
+    # alone silently skipped the server-safety, cancellation and CLI-exit-code
+    # coverage. `--quiet` keeps output bounded (per the repo execution policy);
+    # RUST_BACKTRACE=1 above still surfaces a panic's trace on failure.
+    command: cargo test --workspace --all-targets --quiet
+    networks:
+      - tais-muundo-network
+
+volumes:
+  cargo-registry:
+  cargo-git:
+  cargo-target:
+
+networks:
+  tais-muundo-network:
+    driver: bridge

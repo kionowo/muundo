@@ -1,0 +1,524 @@
+name: rust-tests
+
+# Enforce the SAME coverage as docker-compose.test.yml outside the local
+# container: the ENTIRE workspace, ALL targets — library unit tests, binary unit
+# tests (server/src/main.rs, cli/src/main.rs) and integration tests
+# (cli/tests/exit_codes.rs). `--lib` alone silently skipped server-safety,
+# cancellation and CLI-exit-code coverage.
+
+# Run only when something that can change test outcomes moves: Rust sources /
+# tests, manifests, the lockfile, the Docker test config, the documents a test
+# reads, or this workflow.
+# NOTE: mark this job a REQUIRED status check in the branch-protection settings
+# (Settings → Branches) — that is a repo setting, not expressible in-file.
+# Minutes: runs on demand to save CI minutes - a manual run, [ci] in the
+# commit message, or a pull request labelled ci.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.rs"
+      - "**/*.py"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      # Python packaging inputs that change the wheel under test — keep this in
+      # sync with any future packaging files (setup.cfg, MANIFEST.in, …).
+      - "pyproject.toml"
+      - "docker-compose.test.yml"
+      - "Dockerfile"
+      - "fuzz/**"
+      # Every document a Rust test reads. The language list, the refusal
+      # codes, the limits and the design record are all checked against the
+      # code, so a documentation-only edit can break a test that no source
+      # path would trigger. `core/tests/suite/documented_languages.rs` scans the
+      # sources for the documents they read and fails if one is missing here.
+      - "README.md"
+      - "docs/REFERENCE.md"
+      - "docs/DESIGN-DECISIONS.md"
+      - "docs/EXAMPLES.md"
+      - ".github/workflows/rust-tests.yml"
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+    paths:
+      - "**/*.rs"
+      - "**/*.py"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      # Python packaging inputs that change the wheel under test — keep this in
+      # sync with any future packaging files (setup.cfg, MANIFEST.in, …).
+      - "pyproject.toml"
+      - "docker-compose.test.yml"
+      - "Dockerfile"
+      - "fuzz/**"
+      # Every document a Rust test reads. The language list, the refusal
+      # codes, the limits and the design record are all checked against the
+      # code, so a documentation-only edit can break a test that no source
+      # path would trigger. `core/tests/suite/documented_languages.rs` scans the
+      # sources for the documents they read and fails if one is missing here.
+      - "README.md"
+      - "docs/REFERENCE.md"
+      - "docs/DESIGN-DECISIONS.md"
+      - "docs/EXAMPLES.md"
+      - ".github/workflows/rust-tests.yml"
+  workflow_dispatch:
+
+# Least privilege for the automatic GITHUB_TOKEN. Every job here checks the
+# code out and runs cargo; none writes to the repository, opens an issue or
+# publishes anything. Without this block the token carries whatever the
+# repository's default is — which is `write-all` on repositories created before
+# GitHub changed the default, and is the credential a compromised action would
+# find waiting for it.
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Which half of this workflow a change deserves.
+  #
+  # The documents in the triggers above are there because tests read them.
+  # Left at that, editing a sentence in the README compiled the whole
+  # workspace and ran a thousand tests to check one list.
+  #
+  # So: a change that touches ONLY the README runs the one test that reads it,
+  # and nothing else. The README is the only document that qualifies:
+  # docs/REFERENCE.md is read by ten tests across core, cli and server, and
+  # docs/DESIGN-DECISIONS.md by two, so an edit to either runs the suite. The
+  # fast path used to include REFERENCE.md, and a change to it merged with nine
+  # of its ten tests never run. A test in documented_languages.rs now fails if
+  # a path in `docs_only` is read by any other test. Sweeps (schedule / manual)
+  # always run everything.
+  changed:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    timeout-minutes: 60
+    name: does this touch code?
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The documents whose ONLY reader is the language guard. A test in
+          # core/tests/suite/documented_languages.rs parses this line and fails if
+          # any path in it is read by another test.
+          docs_only='^README\.md$'
+
+          case "${{ github.event_name }}" in
+            pull_request)
+              base="${{ github.event.pull_request.base.sha }}"
+              head="${{ github.event.pull_request.head.sha }}"
+              ;;
+            push)
+              base="${{ github.event.before }}"
+              head="${{ github.sha }}"
+              ;;
+            *)
+              echo "code=true" >> "$GITHUB_OUTPUT"
+              echo "${{ github.event_name }} is a sweep -> running everything"
+              exit 0
+              ;;
+          esac
+
+          # A new branch has no `before` commit to diff against: run everything
+          # rather than guess what it contains.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "no base commit to compare -> running everything"
+            exit 0
+          fi
+
+          changed=$(git diff --name-only "$base" "$head")
+          echo "changed files:"
+          printf '%s\n' "$changed" | sed 's/^/  /'
+          if printf '%s\n' "$changed" | grep -qvE "$docs_only"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "-> code changed, running the suite"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "-> README only, running the language guard alone"
+          fi
+
+  # The one test a README-only change needs. It is the only test that reads
+  # the README, so it is the whole of what such a change can break. When
+  # anything else changed, the `test` job below runs it as part of the suite.
+  documented-languages:
+    name: published language list
+    timeout-minutes: 60
+    needs: changed
+    if: needs.changed.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p muundo-core --test suite documented_languages --locked --quiet
+
+  test:
+    needs: changed
+    timeout-minutes: 60
+    if: needs.changed.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RUST_BACKTRACE: 1
+      PYO3_USE_ABI3_FORWARD_COMPATIBILITY: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # --all-targets = lib + bins (server/src/main.rs, cli/src/main.rs) +
+      # integration tests (cli/tests/exit_codes.rs) across the workspace.
+      # --locked validates Cargo.lock is up to date (the rust-cache above caches
+      # artifacts but does NOT bypass this check). --quiet keeps the log bounded.
+      - name: cargo test (workspace, all targets, locked)
+        run: cargo test --workspace --all-targets --locked --quiet
+      # The fuzz crate is EXCLUDED from the workspace, so nothing above
+      # compiles it and the only job that did runs weekly. A field renamed or
+      # moved in `core` therefore broke the report oracle and stayed broken
+      # until the next Sunday — which is how `report_nodes()` came to read two
+      # `Entity` fields off `BodyFeatures`.
+      #
+      # `cargo check` needs neither nightly nor a sanitizer: it type-checks the
+      # targets without linking libFuzzer, so it costs seconds and belongs on
+      # every code change. Running the corpus stays where it is.
+      - name: fuzz targets still type-check (no nightly, no linking)
+        run: cargo check --manifest-path fuzz/Cargo.toml --all-targets --locked --quiet
+
+  # The same suite on the two other platforms muundo ships binaries for. The
+  # release builds every binary there and runs each once on a real tree; that
+  # proves it compiles and starts, not that it answers right. Windows paths,
+  # macOS's case-insensitive file system and their temp directories are where
+  # a path defect hides, and only the whole suite measures it. Same trigger as
+  # `test`: every change to code, on demand.
+  test-other-platforms:
+    name: test (${{ matrix.os }})
+    needs: changed
+    timeout-minutes: 90
+    if: needs.changed.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      RUST_BACKTRACE: 1
+      PYO3_USE_ABI3_FORWARD_COMPATIBILITY: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: cargo test (workspace, all targets, locked)
+        shell: bash
+        run: cargo test --workspace --all-targets --locked --quiet --no-fail-fast
+
+  # Deterministic performance-regression guards. The `peak_rss` benchmark binary
+  # is compiled by the workspace test job but never EXECUTED there, so what it
+  # thresholds was unguarded. Four checks run here:
+  #
+  #   * include-reachability re-expansion (repeated queries must not re-expand)
+  #   * per-file dependency duplication (the per-file vectors must be freed)
+  #   * entity-serialization allocations (serializing borrows, never clones)
+  #   * the CONFIGURATION-BUDGET invariant — source files and the tsconfig
+  #     `extends` chain spend from ONE budget. The fixture is sized so each
+  #     half fits the allowance on its own and their SUM does not, which is the
+  #     only shape where a shared budget and a separate one behave differently;
+  #     the signal is `configs_refused_for_budget()`, a counter of exactly that
+  #     refusal; and the same tree is analysed a second time with room for both,
+  #     where the counter must stay at zero. Two earlier versions of this check
+  #     passed the arrangement they were written to catch, so the control run is
+  #     part of the check and not a nicety.
+  #
+  # This job RUNS it in release with thresholds enabled, in DETERMINISTIC-ONLY
+  # mode: only the counter/allocation checks (no `/proc` RSS calibration), so it
+  # is cheap and stable enough for every relevant PR. A non-zero exit (a tripped
+  # threshold) fails the job.
+  # NOTE: mark this job a REQUIRED status check in branch-protection settings.
+  perf-checks:
+    name: perf regressions (deterministic)
+    timeout-minutes: 60
+    needs: changed
+    if: needs.changed.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RUST_BACKTRACE: 1
+      # Run ONLY the deterministic counter/allocation checks with thresholds on.
+      MUUNDO_BENCH_DETERMINISTIC_ONLY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: run peak_rss deterministic perf checks (release, thresholds on)
+        # reach-cache overflow (repeated queries must not re-expand), import-dense
+        # per-file dependency duplication (freed after stitch_bridges), and entity
+        # serialization allocations (borrow, not clone). `cargo bench` builds the
+        # `harness = false` binary in release and runs its `main`, which exits
+        # non-zero on any tripped threshold.
+        run: cargo bench -p muundo-core --bench peak_rss --locked
+
+  # Full peak-RSS CALIBRATION (the expensive `/proc` RSS marginal-cost workload +
+  # include-graph storage bench + the deterministic checks). Too costly for every
+  # PR, so it runs on a weekly SCHEDULE and on manual dispatch only. CI-sized
+  # workload (fewer files than the local 2000 default) keeps it within CI time
+  # while the two marginal-cost points still separate.
+  perf-rss-calibration:
+    name: perf RSS calibration (scheduled)
+    timeout-minutes: 60
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      RUST_BACKTRACE: 1
+      MUUNDO_BENCH_FILES: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: run peak_rss full benchmark (RSS calibration + all checks)
+        run: cargo bench -p muundo-core --bench peak_rss --locked
+
+  # Dedicated cross-platform check for the import resolver's PATH handling
+  # (stem normalization + segment-suffix boundaries): a real Windows runner with
+  # native `\` separators. Scoped to the resolver tests to keep the Windows job
+  # cheap (no server/pyo3 build). The ubuntu job above covers everything else.
+  # GitHub has no per-job `paths`, so the filter is a job. Twenty seconds on an
+  # ubuntu runner decides whether the windows one starts at all — which is what
+  # "conditional, not systematic" costs.
+  containment-touched:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    timeout-minutes: 60
+    name: does this touch Windows containment?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: decide
+        shell: bash
+        run: |
+          # Scheduled and on-demand runs always exercise it: those are the
+          # sweeps, and a sweep that skips the only Windows coverage is not one.
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "not a pull request -> running"
+            exit 0
+          fi
+          changed=$(git diff --name-only \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}")
+          # Everything this job actually runs, which is more than its name says:
+          # the containment primitive and its two readers, the two binaries that
+          # call them — AND `cargo test (muundo-core full suite, windows)`, which
+          # is the whole of `core`.
+          #
+          # The list used to name six files. `core/src/analyzer.rs` was not among
+          # them, so a change there skipped Windows on the pull request, merged
+          # green, and failed on the push — where nobody can act on it before the
+          # merge. That is how `relativise_path` shipped a report carrying the
+          # analysing machine's directories on every Windows run: the gate looked
+          # like coverage and covered six files.
+          #
+          # A trigger narrower than what the job runs is not a saving; it is a
+          # job that only ever reports after the fact.
+          if printf '%s\n' "$changed" | grep -qE '^(core/.*|cli/src/main\.rs|server/src/main\.rs|Cargo\.(toml|lock)|\.github/workflows/rust-tests\.yml)$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "containment-relevant files changed -> running"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "nothing containment-relevant changed -> skipping"
+          fi
+
+  windows-resolver:
+    name: containment + import-resolver (windows)
+    # Not on every push — a Windows runner costs several times an ubuntu one per
+    # minute — but NOT optional either when the code it guards moves. What it
+    # covers is the only containment muundo has on Windows: `verify` reads a
+    # tree the person running it may not own, so a reparse-point refusal that
+    # regresses there is a real bypass, not a portability nit.
+    #
+    # So: always on schedule and on demand, and on any pull request touching the
+    # containment primitive, the two readers built on it, the CLI or server that
+    # call them, or this workflow. `paths` on `pull_request` is what makes that
+    # conditional rather than systematic.
+    timeout-minutes: 60
+    needs: containment-touched
+    if: (github.event_name == 'workflow_dispatch') && (needs.containment-touched.outputs.run == 'true')
+    runs-on: windows-latest
+    env:
+      RUST_BACKTRACE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: cargo test (path containment, windows)
+        run: cargo test -p muundo-core --lib verify_path --locked --quiet
+
+      # `--quiet` swallows stdout, and this one test exists to be READ: it
+      # prints what the kernel reports for a handle opened THROUGH a junction
+      # once that junction has been replaced by an honest directory — the
+      # ordering an attacker would stage. A diagnostic nobody can see is not a
+      # diagnostic.
+      - name: what the kernel reports under the dangerous ordering (diagnostic)
+        run: >-
+          cargo test -p muundo-core --lib
+          windows_final_path_under_the_dangerous_ordering
+          --locked -- --nocapture
+
+      - name: cargo test (import_resolver, windows)
+        run: cargo test -p muundo-core --lib import_resolver --locked --quiet
+      - name: cargo build check (muundo-server, windows)
+        # The HTTP stack (axum/tower/tower-http/futures-util/tempfile) is now
+        # target-independent, so muundo-server MUST compile on Windows. Verify
+        # the whole crate (all targets) builds before the filtered spool tests
+        # below — a target-gating regression fails HERE with a clear message
+        # instead of surfacing as a confusing "no tests matched" later.
+        run: cargo build -p muundo-server --all-targets --locked --quiet
+      - name: cargo test (muundo-core full suite, windows)
+        # Widened from the import_resolver filter after a consumer's Windows
+        # lane showed the ANALYZER returning empty results there while its own
+        # Windows job was green: the job only ever exercised one module, so a
+        # separator or path-form defect anywhere else went unmeasured.
+        run: cargo test -p muundo-core --locked --quiet
+      - name: cargo test (server spool/body lifecycle, windows)
+        # The spooled-response machinery (tempfile-backed, budget-observed
+        # lifecycle: completion, drop, timeout, encode failures) must hold on
+        # Windows, where delete-of-an-open-file semantics differ from Unix.
+        run: cargo test -p muundo-server spool --locked --quiet
+
+  # Time-boxed fuzz smoke over the two untrusted-input surfaces (source code,
+  # report JSON). This is NOT a search for new bugs — a few minutes cannot be —
+  # it keeps the targets COMPILING and re-runs the committed corpus, which
+  # includes every past crash as a permanent regression seed. Deep campaigns are
+  # run manually / on a schedule (see fuzz/README.md).
+  fuzz-smoke:
+    name: fuzz smoke (parse + report)
+    # Scheduled, not per-push: at 3.2 minutes it was the most expensive job in
+    # this workflow, and by its own description above it does not look for new
+    # defects. What it does provide — the targets still compile, the corpus of
+    # past crashes still passes — is a weekly guarantee, not a per-commit one.
+    # Same gating as perf-rss-calibration; `workflow_dispatch` still runs it on
+    # demand before touching the parser.
+    timeout-minutes: 60
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      RUST_BACKTRACE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: seed corpora from versioned regression inputs
+        run: |
+          mkdir -p fuzz/corpus/parse_file fuzz/corpus/verify_report
+          cp -f fuzz/seeds/parse_file/* fuzz/corpus/parse_file/ 2>/dev/null || true
+          cp -f fuzz/seeds/verify_report/* fuzz/corpus/verify_report/ 2>/dev/null || true
+      - name: fuzz parse path (60s)
+        run: cargo fuzz run parse_file -- -max_total_time=60 -rss_limit_mb=4096
+      - name: fuzz report deserialization (30s)
+        run: cargo fuzz run verify_report -- -max_total_time=30 -rss_limit_mb=4096
+      - name: fuzz report path validation (30s)
+        run: cargo fuzz run verify_path -- -max_total_time=30 -rss_limit_mb=4096
+
+  # Python-binding contract tests. The cache/view behavior in python/src/lib.rs
+  # (single-analysis caching, immutable views SHARING the mutable masters' model
+  # objects, the large-report memory regression) is only exercised through the
+  # BUILT extension — the Rust workspace job never loads it. This job builds and
+  # installs the wheel from python/Cargo.toml into an isolated venv, then runs
+  # the cache tests. Rust artifacts are cached, but the extension build is never
+  # skipped.
+  # NOTE: mark this job a REQUIRED status check in branch-protection settings
+  # (Settings → Branches) — a repo setting, not expressible in-file.
+  python-bindings:
+    name: python bindings (full suite)
+    timeout-minutes: 60
+    needs: changed
+    if: needs.changed.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RUST_BACKTRACE: 1
+      PYO3_USE_ABI3_FORWARD_COMPATIBILITY: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: create isolated venv
+        run: |
+          python -m venv .venv-py
+          . .venv-py/bin/activate
+          python -m pip install --upgrade pip
+          pip install "maturin>=1.5,<2" pytest
+      - name: build + install the extension wheel (from python/Cargo.toml)
+        run: |
+          . .venv-py/bin/activate
+          maturin build --release --manifest-path python/Cargo.toml --out dist
+          pip install --no-index --find-links dist muundo
+      - name: import smoke check (fail the job on any ImportError)
+        # UNCONDITIONAL: importing the installed wheel exercises
+        # `muundo/__init__.py` (`from muundo.muundo import *`), so a broken
+        # extension raises here and FAILS the job — before pytest, which could
+        # otherwise skip a module that fails to import. Run from a scratch dir
+        # so the INSTALLED wheel is imported, never the source tree.
+        run: |
+          . .venv-py/bin/activate
+          cd /tmp && python -c "import muundo; from muundo import MuundoAnalyzer; print('muundo import OK')"
+      - name: run the FULL python-binding test suite against the installed wheel
+        run: |
+          . .venv-py/bin/activate
+          # Copy the ENTIRE tests directory to a scratch dir and run the whole
+          # suite there — NOT a hard-coded file list — so every binding test
+          # (test_analyzer_cache.py, test_resource_limit_kwargs.py, and any
+          # future test_*.py) is exercised automatically against the INSTALLED
+          # wheel (site-packages), never the source tree next to the tests.
+          # `--import-mode=importlib` imports each test module by path without
+          # inserting the copy dir ahead of site-packages, so `import muundo`
+          # always resolves to the installed extension.
+          # The copy is why test_portability.py needs PORTABILITY_REPO_ROOT below:
+          # from /tmp it cannot infer which repository it is guarding, and a shape
+          # guard that scans the wrong tree finds nothing and passes.
+          rm -rf /tmp/muundo-py-tests
+          cp -r python/muundo/tests /tmp/muundo-py-tests
+          # Every module runs with the extension REQUIRED (a broken import fails
+          # the job rather than silently skipping) and pointed at the checked-out
+          # workspace (test_analyzer_cache.py needs the root; the others ignore
+          # it harmlessly).
+          MUUNDO_TEST_WORKSPACE_ROOT="$GITHUB_WORKSPACE" \
+          MUUNDO_REQUIRE_EXTENSION=1 \
+          PORTABILITY_REPO_ROOT="$GITHUB_WORKSPACE" \
+            python -m pytest /tmp/muundo-py-tests -q --import-mode=importlib

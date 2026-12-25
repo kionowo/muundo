@@ -1,0 +1,29 @@
+# What `cargo about` checks before a release ships the binaries: every crate
+# linked into them carries one of these licences, and its text goes into
+# THIRD-PARTY-LICENSES.md beside LICENSE in each archive. A crate under any
+# other licence fails the release rather than shipping unlisted.
+accepted = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "MPL-2.0",
+]
+# The five platforms the release builds: a dependency only one of them links
+# (windows-sys, libc) is listed too.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+# Tests and build scripts are not in the binaries.
+ignore-dev-dependencies = true
+ignore-build-dependencies = true

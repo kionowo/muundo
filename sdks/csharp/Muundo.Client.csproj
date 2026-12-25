@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PackageId>Muundo.Client</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Thin HTTP client for the muundo analysis server (muundo-server)</Description>
+    <Authors>Kionowo</Authors>
+    <Company>Kionowo</Company>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://muundo.dev</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kionowo/muundo</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>muundo;code-analysis;static-analysis;call-graph;client</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- A build in CI is reproducible: same sources, same bytes. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <!-- The licence is declared by the expression above; the texts travel too. -->
+    <None Include="LICENSE" Pack="true" PackagePath="\" />
+    <None Include="NOTICE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- No package references: HttpClient and System.Text.Json are in the BCL. -->
+
+</Project>

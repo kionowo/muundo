@@ -1,0 +1,20 @@
+# The orders service, declared in YAML.
+version: 1
+systems:
+  - name: shop
+containers:
+  - { name: web, system: shop, paths: ["src/Web/**"] }
+  - { name: service, system: shop, paths: ["src/Service/**"] }
+  - { name: batch, system: shop, paths: ["src/Batch/**"] }
+  - { name: common, system: shop, paths: ["src/Common/**"] }
+  - { name: db, system: shop, kind: database, tables: ["*"] }
+components:
+  - { name: store, container: service, paths: ["src/Service/Store/**"] }
+externals:
+  - { name: ado, modules: ["System.Data"] }
+rules:
+  - { from: web, to: service, allowed: true }
+  - { id: web-goes-through-the-service, from: web, to: store, allowed: false }
+  - { id: only-the-store-touches-the-database, from: "*", to: db, allowed: false, except: [store] }
+  - { id: only-the-store-holds-a-connection, from: "*", to: ado, allowed: false, except: [store] }
+  - { id: the-batch-does-not-render, from: batch, to: web, allowed: false }

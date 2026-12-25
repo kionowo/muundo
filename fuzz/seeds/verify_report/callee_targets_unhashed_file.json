@@ -1,0 +1,1 @@
+{"repository_name":"r","extracted_at":"t","entities":[],"dependencies":[],"call_edges":[{"caller":"a.py::f","callee":"b.py::g","file_path":"a.py","line_number":1}],"metrics_by_entity":{},"fragility":{"score":0.0,"level":"low","risk_factors":[]},"hotspots":[],"metadata":{},"file_hashes":{"a.py":"0000000000000000000000000000000000000000000000000000000000000000"},"version":"0.1.0"}

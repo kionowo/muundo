@@ -1,0 +1,664 @@
+{
+ "_comment": "Every corpus a figure in docs/MEASUREMENTS.md was computed on, pinned to the revision it was measured at. `scripts/corpus_fetch.py` restores them under ~/corpus (or MUUNDO_CORPUS_ROOT); a number measured on a different revision is a different number.",
+ "root": "~/corpus",
+ "corpora": [
+  {
+   "name": "cJSON",
+   "language": "c",
+   "url": "https://github.com/DaveGamble/cJSON",
+   "revision": "6d9f2443ab071f86e5d9b43025a40929ec41c46c",
+   "e2e": true
+  },
+  {
+   "name": "parson",
+   "language": "c",
+   "url": "https://github.com/kgabis/parson",
+   "revision": "ec53fb6528b45811df9db0db22cab96a94a96a11",
+   "e2e": true
+  },
+  {
+   "name": "lua",
+   "language": "c",
+   "url": "https://github.com/lua/lua",
+   "revision": "8cb93bada561977eb370819e39d7d644e5fd0a3f",
+   "e2e": true
+  },
+  {
+   "name": "express",
+   "language": "js",
+   "url": "https://github.com/expressjs/express",
+   "revision": "7ef98448f8b38099ab1ded55e458538ad47a51e7",
+   "e2e": true
+  },
+  {
+   "name": "koa",
+   "language": "js",
+   "url": "https://github.com/koajs/koa",
+   "revision": "a82feec38a7c28e14f4db7525b8f500801214a76",
+   "e2e": true
+  },
+  {
+   "name": "commander.js",
+   "language": "js",
+   "url": "https://github.com/tj/commander.js",
+   "revision": "ba6d13ddb4243e5913367734f8c159089ffe7834",
+   "e2e": true
+  },
+  {
+   "name": "ky",
+   "language": "ts",
+   "url": "https://github.com/sindresorhus/ky",
+   "revision": "0d59458a0a58e1c3d7c6db0ab17ed5c7cd671e47",
+   "e2e": true
+  },
+  {
+   "name": "excalidraw",
+   "language": "tsx",
+   "url": "https://github.com/excalidraw/excalidraw",
+   "revision": "ed10ac7dca7e40f3f4a31269b4bfba980d0db41e",
+   "e2e": true
+  },
+  {
+   "name": "cmdk",
+   "language": "tsx",
+   "url": "https://github.com/pacocoursey/cmdk",
+   "revision": "dd2250ed608443e8f32bafc5fa2d1d07a3746aa3",
+   "e2e": true
+  },
+  {
+   "name": "react-hot-toast",
+   "language": "tsx",
+   "url": "https://github.com/timolins/react-hot-toast",
+   "revision": "e725d38e0faec05f7b8fb10644b616ef978d2f4d",
+   "e2e": true
+  },
+  {
+   "name": "gson",
+   "language": "java",
+   "url": "https://github.com/google/gson",
+   "revision": "854c8255b625cf1e13c701a83ea9ccb4caaa576a",
+   "e2e": true
+  },
+  {
+   "name": "cobra",
+   "language": "go",
+   "url": "https://github.com/spf13/cobra",
+   "revision": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+   "e2e": true
+  },
+  {
+   "name": "PyCG",
+   "language": "python",
+   "url": "https://github.com/vitsalis/PyCG",
+   "revision": "8d5dc40837803beef1d8d379fbf2cdad6cd94641",
+   "subdir": "micro-benchmark/snippets",
+   "e2e": true
+  },
+  {
+   "name": "fmt",
+   "language": "cpp",
+   "url": "https://github.com/fmtlib/fmt",
+   "revision": "4afd0e498e9e1dd68775cc52087df774a19c761f",
+   "e2e": true,
+   "cpp": {
+    "vendored": [
+     "test/gtest"
+    ]
+   }
+  },
+  {
+   "name": "leveldb",
+   "language": "cpp",
+   "url": "https://github.com/google/leveldb",
+   "revision": "7ee830d02b623e8ffe0b95d59a74db1e58da04c5",
+   "e2e": true,
+   "cpp": {
+    "vendored": [
+     "third_party"
+    ]
+   },
+   "submodules": true
+  },
+  {
+   "name": "clap",
+   "language": "rust",
+   "url": "https://github.com/clap-rs/clap",
+   "revision": "4be56132cf7a5ef6e237409a13225a5829cb24e4",
+   "e2e": true
+  },
+  {
+   "name": "Newtonsoft.Json",
+   "language": "csharp",
+   "url": "https://github.com/JamesNK/Newtonsoft.Json",
+   "revision": "52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa",
+   "toolchain": "dotnet 8 (apt, Ubuntu 24.04) and scripts/csharp_callgraph built to <root>/.tools/csgraph",
+   "e2e": true
+  },
+  {
+   "name": "klaxon",
+   "language": "kotlin",
+   "url": "https://github.com/cbeust/klaxon",
+   "revision": "1173bdc568a6d339b45cf24a6a9c5c2f6847f42d",
+   "toolchain": "kotlinc 2.0.21 assembled from Maven Central's kotlin-compiler-embeddable; classes under <root>/klaxon-classes from every src/main except klaxon-jackson, whose Jackson dependency is not fetched",
+   "e2e": true,
+   "scope": [
+    "klaxon/src/main",
+    "klaxon-jackson/src/main"
+   ],
+   "kotlin": {
+    "jars": [
+     "com.fasterxml.jackson.core:jackson-databind:2.9.6",
+     "com.fasterxml.jackson.core:jackson-core:2.9.6",
+     "com.fasterxml.jackson.core:jackson-annotations:2.9.6"
+    ]
+   }
+  },
+  {
+   "name": "ada-util",
+   "language": "ada",
+   "url": "https://github.com/stcarrez/ada-util",
+   "revision": "35b2b48688255db31e83c2c696de66a5b517af3f",
+   "toolchain": "GNAT 12 (Debian bookworm, the container's) or 13 (Ubuntu 24.04); the oracle reads the .ali files of the units that compile — 193 of 223 with GNAT 12",
+   "e2e": true
+  },
+  {
+   "name": "PragmARC",
+   "language": "ada",
+   "url": "https://github.com/jrcarter/PragmARC",
+   "revision": "f57693000b2bd1470c3a4bde33c589797f16051d",
+   "e2e": true
+  },
+  {
+   "name": "aaa",
+   "language": "ada",
+   "url": "https://github.com/mosteo/aaa",
+   "revision": "d47bfb2fba7b587509127c7671a67afcb0641c6b",
+   "e2e": true
+  },
+  {
+   "name": "photos",
+   "language": "arkts",
+   "url": "https://github.com/openharmony/applications_photos",
+   "revision": "a2c993829c46d965abefc5d2143187fa54fa4604",
+   "e2e": true,
+   "toolchain": "the TypeScript checker (typescript@5 on NODE_PATH) reads the .ets files that parse as TypeScript; GitHub mirror of gitee's openharmony/applications_photos"
+  },
+  {
+   "name": "applications_contacts",
+   "language": "arkts",
+   "url": "https://github.com/openharmony/applications_contacts",
+   "revision": "6be5a44abb3e672355214d4fcf7fd00d8adce723",
+   "e2e": true
+  },
+  {
+   "name": "applications_settings",
+   "language": "arkts",
+   "url": "https://github.com/openharmony/applications_settings",
+   "revision": "3c76f7fcc5d85b184ede9017e7f61fbb3ebbfdfc",
+   "e2e": true
+  },
+  {
+   "name": "KotlinPoet",
+   "language": "kotlin",
+   "url": "https://github.com/square/kotlinpoet",
+   "revision": "189b4659311291b2466ad5246ac707eb2cad8103",
+   "toolchain": "kotlinc 2.0.21 assembled from Maven Central; classes under <root>/KotlinPoet-classes from kotlinpoet/src/commonMain and jvmMain with -Xmulti-platform -Xexpect-actual-classes -Xjvm-default=all -Xcommon-sources=<commonMain files>; scored on a tree holding commonMain and jvmMain only, the two source sets compiled",
+   "e2e": true,
+   "scope": [
+    "kotlinpoet/src/commonMain",
+    "kotlinpoet/src/jvmMain"
+   ],
+   "kotlin": {
+    "common": [
+     "kotlinpoet/src/commonMain"
+    ],
+    "args": [
+     "-Xjvm-default=all"
+    ]
+   }
+  },
+  {
+   "name": "click",
+   "language": "python",
+   "url": "https://github.com/pallets/click",
+   "revision": "2247b35ea1c47c727d7a06e51fa280e12a863ff6",
+   "oracle": "run",
+   "toolchain": "Python 3.12 or later (sys.monitoring); the run's environment is a virtualenv beside the checkout, <root>/click-venv, holding click itself and pytest",
+   "setup": [
+    [
+     "python3",
+     "-m",
+     "venv",
+     "{venv}"
+    ],
+    [
+     "{venv}/bin/pip",
+     "install",
+     "-q",
+     "-e",
+     ".",
+     "pytest"
+    ]
+   ],
+   "run": [
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests"
+   ],
+   "e2e": true
+  },
+  {
+   "name": "pflag",
+   "language": "go",
+   "url": "https://github.com/spf13/pflag",
+   "revision": "d26a4dcd30a3c17923a2083b48bd6233aada9d47",
+   "e2e": true
+  },
+  {
+   "name": "uuid",
+   "language": "go",
+   "url": "https://github.com/google/uuid",
+   "revision": "2d3c2a9cc518326daf99a383f07c4d3c44317e4d",
+   "e2e": true
+  },
+  {
+   "name": "regex",
+   "language": "rust",
+   "url": "https://github.com/rust-lang/regex",
+   "revision": "80b9d14e4be9f0b703a742d11c064abce05f210b",
+   "package": "regex-syntax",
+   "e2e": true
+  },
+  {
+   "name": "pulldown-cmark",
+   "language": "rust",
+   "url": "https://github.com/pulldown-cmark/pulldown-cmark",
+   "revision": "baa6ac73b677c43c075f5b2b8db0b47897fdc021",
+   "package": "pulldown-cmark",
+   "e2e": true
+  },
+  {
+   "name": "marshmallow",
+   "language": "python",
+   "url": "https://github.com/marshmallow-code/marshmallow",
+   "revision": "b762ea2d59ca52fe5df76b90de14bed7e5ec5607",
+   "oracle": "run",
+   "toolchain": "Python 3.12 or later (sys.monitoring); the run's environment is a virtualenv beside the checkout, <root>/marshmallow-venv, holding marshmallow itself, pytest and simplejson",
+   "setup": [
+    [
+     "python3",
+     "-m",
+     "venv",
+     "{venv}"
+    ],
+    [
+     "{venv}/bin/pip",
+     "install",
+     "-q",
+     "-e",
+     ".",
+     "pytest",
+     "simplejson"
+    ]
+   ],
+   "run": [
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests"
+   ],
+   "e2e": true
+  },
+  {
+   "name": "semver",
+   "language": "rust",
+   "url": "https://github.com/dtolnay/semver",
+   "revision": "280ebcb6edac3aa4cdc545dbff8a26c5ac4861fe",
+   "e2e": true
+  },
+  {
+   "name": "textwrap",
+   "language": "rust",
+   "url": "https://github.com/mgeisler/textwrap",
+   "revision": "07fdbbb92103a22c48a61be271dca36c739fdde3",
+   "package": "textwrap",
+   "e2e": true
+  },
+  {
+   "name": "similar",
+   "language": "rust",
+   "url": "https://github.com/mitsuhiko/similar",
+   "revision": "96993d92851eff9a484ea157614de30f80dfdc73",
+   "e2e": true
+  },
+  {
+   "name": "tomlkit",
+   "language": "python",
+   "url": "https://github.com/python-poetry/tomlkit",
+   "revision": "eddd27e43a62fe58707c311bfad2f52e72493f53",
+   "oracle": "run",
+   "toolchain": "Python 3.12 or later (sys.monitoring); the run's environment is a virtualenv beside the checkout, <root>/tomlkit-venv, holding tomlkit itself and pytest; the toml-test conformance files are a git submodule the shallow fetch leaves out, so test_toml_tests.py is not run",
+   "setup": [
+    [
+     "python3",
+     "-m",
+     "venv",
+     "{venv}"
+    ],
+    [
+     "{venv}/bin/pip",
+     "install",
+     "-q",
+     "-e",
+     ".",
+     "pytest"
+    ]
+   ],
+   "run": [
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests",
+    "--ignore=tests/test_toml_tests.py"
+   ],
+   "e2e": true
+  },
+  {
+   "name": "more-itertools",
+   "language": "python",
+   "url": "https://github.com/more-itertools/more-itertools",
+   "revision": "4aeb4338ae1407d8da9723e86da99efeb446f719",
+   "oracle": "run",
+   "toolchain": "Python 3.12 or later (sys.monitoring); the run's environment is a virtualenv beside the checkout, <root>/more-itertools-venv, holding more-itertools itself and pytest",
+   "setup": [
+    [
+     "python3",
+     "-m",
+     "venv",
+     "{venv}"
+    ],
+    [
+     "{venv}/bin/pip",
+     "install",
+     "-q",
+     "-e",
+     ".",
+     "pytest"
+    ]
+   ],
+   "run": [
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests"
+   ],
+   "e2e": true
+  },
+  {
+   "name": "jinja",
+   "language": "python",
+   "url": "https://github.com/pallets/jinja",
+   "revision": "5ef70112a1ff19c05324ff889dd30405b1002044",
+   "oracle": "run",
+   "toolchain": "Python 3.12 or later (sys.monitoring); the run's environment is a virtualenv beside the checkout, <root>/jinja-venv, holding jinja itself and pytest",
+   "setup": [
+    [
+     "python3",
+     "-m",
+     "venv",
+     "{venv}"
+    ],
+    [
+     "{venv}/bin/pip",
+     "install",
+     "-q",
+     "-e",
+     ".",
+     "pytest",
+     "trio"
+    ]
+   ],
+   "run": [
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests"
+   ],
+   "e2e": true
+  },
+  {
+   "name": "PHP-Parser",
+   "language": "php",
+   "url": "https://github.com/nikic/PHP-Parser",
+   "revision": "1ee86c89e58a23810602e78ca445784bb7b2ad3e",
+   "oracle": "run",
+   "toolchain": "PHP 8.2 with Xdebug 3 and Composer 2; the dependencies Composer installs into vendor/, read beforehand; a pinned checkout is on no branch, and Composer reads the root as dev-<sha>, which php-code-coverage's ^5.1 on nikic/php-parser refuses: COMPOSER_ROOT_VERSION names it 5.x-dev",
+   "setup": [
+    [
+     "env",
+     "COMPOSER_ROOT_VERSION=5.x-dev",
+     "composer",
+     "install",
+     "-q",
+     "--no-scripts",
+     "--no-plugins",
+     "--no-interaction",
+     "--no-progress",
+     "--ignore-platform-reqs"
+    ]
+   ],
+   "run": [
+    "vendor/bin/phpunit"
+   ],
+   "tests": "test",
+   "e2e": true
+  },
+  {
+   "name": "monolog",
+   "language": "php",
+   "url": "https://github.com/Seldaek/monolog",
+   "revision": "3bed304b1905fed5c30d172872f4d890cbb03c6a",
+   "oracle": "run",
+   "toolchain": "PHP 8.2 with Xdebug 3 and Composer 2; the dependencies Composer installs into vendor/, read beforehand; a pinned checkout is on no branch, and Composer reads the root as dev-<sha>, which rollbar/rollbar's ^2 || ^3 on monolog/monolog refuses: COMPOSER_ROOT_VERSION names it 3.x-dev",
+   "setup": [
+    [
+     "env",
+     "COMPOSER_ROOT_VERSION=3.x-dev",
+     "composer",
+     "install",
+     "-q",
+     "--no-scripts",
+     "--no-plugins",
+     "--no-interaction",
+     "--no-progress",
+     "--ignore-platform-reqs"
+    ]
+   ],
+   "run": [
+    "vendor/bin/phpunit"
+   ],
+   "tests": "tests",
+   "e2e": true
+  },
+  {
+   "name": "ramsey-uuid",
+   "language": "php",
+   "url": "https://github.com/ramsey/uuid",
+   "revision": "dc681915388ca5fd55a7fcb7c85bd9202f20fd4a",
+   "oracle": "run",
+   "toolchain": "PHP 8.2 with Xdebug 3 and Composer 2; the dependencies Composer installs into vendor/, read beforehand",
+   "setup": [
+    [
+     "composer",
+     "install",
+     "-q",
+     "--no-scripts",
+     "--no-plugins",
+     "--no-interaction",
+     "--no-progress",
+     "--ignore-platform-reqs"
+    ]
+   ],
+   "run": [
+    "vendor/bin/phpunit"
+   ],
+   "tests": "tests",
+   "e2e": true
+  },
+  {
+   "name": "immer",
+   "language": "ts",
+   "url": "https://github.com/immerjs/immer",
+   "revision": "a42c121e5ee740aec9b4f128e93858dacbe3847e",
+   "e2e": true
+  },
+  {
+   "name": "superstruct",
+   "language": "ts",
+   "url": "https://github.com/ianstormtaylor/superstruct",
+   "revision": "e414c8afd3b69f6bc0173b8ee25f71d8e5694f01",
+   "e2e": true
+  },
+  {
+   "name": "commons-cli",
+   "language": "java",
+   "url": "https://github.com/apache/commons-cli",
+   "revision": "03ff1171f35a45721131c4c7ef65973a796f8d6a",
+   "e2e": true
+  },
+  {
+   "name": "jsoup",
+   "language": "java",
+   "url": "https://github.com/jhy/jsoup",
+   "revision": "bcf979840fdc986893cce9eb54b88cabe74b18ff",
+   "e2e": true
+  },
+  {
+   "name": "YamlDotNet",
+   "language": "csharp",
+   "url": "https://github.com/aaubry/YamlDotNet",
+   "revision": "4f7e6e346649ec2a402607a3c1ea352c6fb5ecd3",
+   "e2e": true
+  },
+  {
+   "name": "scriban",
+   "language": "csharp",
+   "url": "https://github.com/scriban/scriban",
+   "revision": "eb8d441f5c2196779f1a29c24c6eb092dcbe3b4d",
+   "e2e": true
+  },
+  {
+   "name": "kotlin-result",
+   "language": "kotlin",
+   "url": "https://github.com/michaelbull/kotlin-result",
+   "revision": "078187984ce9ba63591fef166c192a44dd2c62ce",
+   "e2e": true,
+   "scope": [
+    "kotlin-result/src/commonMain",
+    "kotlin-result/src/jvmMain"
+   ],
+   "kotlin": {
+    "common": [
+     "kotlin-result/src/commonMain"
+    ],
+    "args": [
+     "-opt-in=kotlin.contracts.ExperimentalContracts",
+     "-opt-in=com.github.michaelbull.result.annotation.UnsafeResultValueAccess",
+     "-opt-in=com.github.michaelbull.result.annotation.UnsafeResultErrorAccess"
+    ]
+   }
+  },
+  {
+   "name": "colormath",
+   "language": "kotlin",
+   "url": "https://github.com/ajalt/colormath",
+   "revision": "2d650498a975452fcd002d7352dd36c79e32061a",
+   "e2e": true,
+   "scope": [
+    "colormath/src/commonMain"
+   ],
+   "kotlin": {
+    "common": []
+   }
+  },
+  {
+   "name": "tinyxml2",
+   "language": "cpp",
+   "url": "https://github.com/leethomason/tinyxml2",
+   "revision": "8224e427b655b83dae5e2298f1e6919523a78737",
+   "e2e": true,
+   "cpp": {}
+  },
+  {
+   "name": "snappy",
+   "language": "cpp",
+   "url": "https://github.com/google/snappy",
+   "revision": "9c28114a38866f6deeaa826db918293bc28ae410",
+   "e2e": true,
+   "submodules": true,
+   "cpp": {
+    "vendored": [
+     "third_party"
+    ],
+    "cmake": [
+     "-DSNAPPY_BUILD_BENCHMARKS=OFF"
+    ]
+   }
+  },
+  {
+   "name": "nlohmann-json",
+   "language": "cpp",
+   "url": "https://github.com/nlohmann/json",
+   "revision": "55f93686c01528224f448c19128836e7df245f72",
+   "stress": true,
+   "cpp": {
+    "vendored": [
+     "tests/thirdparty"
+    ],
+    "cmake": [
+     "-DJSON_BuildTests=ON"
+    ]
+   }
+  },
+  {
+   "name": "spdlog",
+   "language": "cpp",
+   "url": "https://github.com/gabime/spdlog",
+   "revision": "79524ddd08a4ec981b7fea76afd08ee05f83755d",
+   "stress": true,
+   "cpp": {
+    "vendored": [
+     "include/spdlog/fmt/bundled"
+    ],
+    "cmake": [
+     "-DSPDLOG_BUILD_TESTS=ON",
+     "-DSPDLOG_BUILD_EXAMPLE=OFF"
+    ]
+   }
+  },
+  {
+   "name": "serde-derive",
+   "package": "serde_derive",
+   "language": "rust",
+   "url": "https://github.com/serde-rs/serde",
+   "revision": "7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8",
+   "stress": true
+  }
+ ],
+ "not_pinned": {
+  "_comment": "Measured before this manifest existed, at an unrecorded revision, with a toolchain this manifest cannot restore. A row for one of these in MEASUREMENTS.md is a figure from that day, not a reproducible one, until it is measured again and pinned here."
+ },
+ "e2e": {
+  "_comment": "What scripts/e2e_calls.py holds each corpus to. A corpus is in the suite when its entry says \"e2e\": true. coverage is the share of the calls the oracle places in the tree that muundo names right; precision (protocol v3) is the share of the in-tree targets muundo placed at the sites the oracle judged that the oracle confirms there — answers, not expectations, with an answer of a kind the oracle cannot see by construction counted apart as oracle_blind (docs/MEASUREMENTS.md, Protocol v3); false_outside counts calls muundo said leave the tree and the oracle saw land in it.",
+  "coverage": 0.9,
+  "precision": 0.995,
+  "false_outside": 0
+ },
+ "_stress_comment": "A corpus marked \"stress\": true is measured by scripts/e2e_calls.py --stress and held to no bar: projects chosen because they are hard — templates and overloads picked by type, derive macros — to show where muundo breaks before a user finds it."
+}

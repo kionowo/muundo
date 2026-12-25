@@ -1,0 +1,84 @@
+name: pypi-client
+
+# The Python HTTP client (`muundo-client`), published on the same tag as the
+# rest of the release but by a workflow of its own.
+#
+# PyPI's trusted publishing lets one workflow run create one new project: a
+# second new project created in the same run
+# fails with "Non-user identities cannot create new projects". The engine's
+# wheels (`muundo`) are published by release.yml, so each project has its own
+# workflow identity, and its own trusted publisher on PyPI
+# (docs/contributing/RELEASING.md).
+#
+# It starts when release.yml has finished, and publishes only when that run
+# was a tag's and succeeded: a PyPI version can never be uploaded twice, so
+# the client must not go out alone from a release that failed its checks.
+# The `release` environment is approved once more. A manual run builds and
+# checks, and publishes only with `publish` ticked.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to PyPI (otherwise build and check only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-client-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The package is pure Python: built from the released commit's own sources,
+  # and refused when its version is not the tag's.
+  build:
+    # A finished release run is a tag's and green, or nothing happens.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The tag names this version
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' sdks/python/pyproject.toml | head -1)
+          [ "$TAG" = "v$version" ] || { echo "::error::tag $TAG is not v$version"; exit 1; }
+      - run: python -m pip install build && python -m build sdks/python --outdir dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-dist
+          path: dist
+
+  # Trusted publishing: PyPI knows this repository, this workflow and the
+  # `release` environment, and no token is stored anywhere.
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_run' || inputs.publish
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist

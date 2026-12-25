@@ -1,0 +1,61 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "muundo"
+# Tracks the workspace crate version.
+version = "0.1.0"
+description = "A typed code graph, computed rather than described: entities, call edges and metrics over fourteen languages (Python bindings)"
+# Built on the stable ABI from 3.10 (`abi3-py310` in python/Cargo.toml):
+# the release workflow imports the one wheel under 3.10 and the newest
+# Python before it is published, and the test suite runs on 3.12.
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
+keywords = ["code-analysis", "call-graph", "tree-sitter", "static-analysis", "metrics"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+# What PyPI shows beside the package: without them a reader there has no way
+# to the source, the documentation or the place to report a problem.
+[project.urls]
+Homepage = "https://muundo.dev"
+Repository = "https://github.com/kionowo/muundo"
+Documentation = "https://docs.muundo.dev"
+Issues = "https://github.com/kionowo/muundo/issues"
+
+[tool.maturin]
+# WHICH crate to build. Without it maturin reads the Cargo.toml next to this
+# file — a virtual [workspace] manifest with no [package] — and stops at
+# "missing field `package`". The package could not be built from its own repo
+# root at all, here or in CI; only a build launched from python/ worked, which
+# is not how a build backend is invoked.
+manifest-path = "python/Cargo.toml"
+python-source = "python"
+# Nested layout: extension = `muundo.muundo`, re-exported by muundo/__init__.py.
+# Kept identical to python/Cargo.toml's [package.metadata.maturin] so a build
+# from the repo root and a build from python/ yield the same importable layout.
+module-name = "muundo.muundo"
+features = ["pyo3/extension-module"]
+# The test suite is not part of the product. Without this the wheel shipped
+# `muundo/tests/` and its `conftest.py`, whose mtime probe would run in any
+# pytest session that imported it from site-packages. CI runs the suite from
+# the source tree (it copies `python/muundo/tests` before pytest), so dropping
+# it from the wheel changes nothing there.
+exclude = ["muundo/tests/**/*"]
+# The sdist's PKG-INFO declares `License-File: LICENSE`, but the file sits at
+# the workspace root and maturin did not carry it into the sdist — so the sdist
+# promised a licence file it did not contain. Name it explicitly.
+# NOTICE likewise: Apache-2.0 asks that it travel with the work.
+include = [
+    { path = "LICENSE", format = "sdist" },
+    { path = "NOTICE", format = "sdist" },
+]

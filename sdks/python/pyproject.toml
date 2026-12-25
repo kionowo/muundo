@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+# The engine's Python bindings own the name `muundo`; this is the HTTP client.
+name = "muundo-client"
+version = "0.1.0"
+description = "Thin HTTP client for the muundo analysis server (muundo-server)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Kionowo" }]
+keywords = ["muundo", "code-analysis", "static-analysis", "call-graph", "client"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://muundo.dev"
+Documentation = "https://docs.muundo.dev/REFERENCE/"
+Repository = "https://github.com/kionowo/muundo"
+Issues = "https://github.com/kionowo/muundo/issues"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["muundo_client.py"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["muundo_client.py", "README.md", "LICENSE", "NOTICE", "pyproject.toml"]

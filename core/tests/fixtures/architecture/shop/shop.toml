@@ -1,0 +1,76 @@
+version = 1
+
+[[system]]
+name = "shop"
+
+[[container]]
+name = "web"
+system = "shop"
+paths = ["shop/web/**"]
+
+[[container]]
+name = "api"
+system = "shop"
+paths = ["shop/api/**"]
+serves = ["/api/**"]
+
+[[component]]
+name = "store"
+container = "api"
+paths = ["shop/api/store/**"]
+
+[[component]]
+name = "billing"
+container = "api"
+paths = ["shop/api/billing/**"]
+
+[[container]]
+name = "worker"
+system = "shop"
+paths = ["shop/worker/**"]
+
+[[container]]
+name = "shared"
+system = "shop"
+paths = ["shop/shared/**"]
+
+[[container]]
+name = "db"
+system = "shop"
+kind = "database"
+tables = ["*"]
+
+[[external]]
+name = "stripe"
+modules = ["stripe"]
+
+[[rule]]
+from = "web"
+to = "api"
+allowed = true
+
+[[rule]]
+id = "web-goes-through-the-api"
+from = "web"
+to = "store"
+allowed = false
+
+[[rule]]
+id = "only-the-store-touches-the-database"
+from = "*"
+to = "db"
+allowed = false
+except = ["store"]
+
+[[rule]]
+id = "only-billing-pays"
+from = "*"
+to = "stripe"
+allowed = false
+except = ["billing"]
+
+[[rule]]
+id = "the-worker-does-not-render"
+from = "worker"
+to = "web"
+allowed = false

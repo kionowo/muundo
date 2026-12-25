@@ -1,0 +1,137 @@
+name: docs
+
+# docs.muundo.dev, checked on every change to it.
+#
+# Separate from the Rust workflows on purpose: this job is Python only and takes
+# seconds, which is how documentation gets a gate without paying for a compile
+# on prose.
+#
+# `--strict`, with the `validation:` block in `mkdocs.yml`, fails on:
+#
+#   * a link that lands nowhere;
+#   * a link to a heading that does not exist;
+#   * a file under `docs/` that no nav entry publishes — so a new document is
+#     either on the site or the build says so;
+#   * a nav entry whose file is gone.
+#
+# The last three need that block. Without it mkdocs reports an unpublished
+# document and a missing anchor at INFO and exits 0.
+#
+# A published page that links outside `docs/` fails here too.
+#
+# Deployment: the same build that gates is the build that ships.
+# `docs.muundo.dev` is a Cloudflare Pages project in **direct-upload** mode, and
+# this workflow uploads to it after `--strict` passes. The alternative —
+# Cloudflare pulling from GitHub and building a second time — lets a site go live
+# that CI never validated, because the two builds are not the same build.
+#
+# A pull request builds and does NOT upload: a preview URL for a branch is not
+# worth a deploy credential in a fork's context.
+# Minutes: deploys by itself; a pull request builds only when labelled ci, to save CI minutes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &docs_paths
+      - "docs/**"
+      - "mkdocs.yml"
+      - "mkdocs_hooks.py"
+      - ".github/workflows/docs.yml"
+      # The pinned deploy tool. Without these two, a Dependabot pull request
+      # bumping Wrangler changed the program that publishes this site and this
+      # workflow did not run — so the one change that can break publishing was
+      # the one change nothing validated.
+      - ".github/wrangler/**"
+      - ".github/dependabot.yml"
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+    paths: *docs_paths
+
+# Least privilege for the automatic GITHUB_TOKEN. This job reads the repository
+# and uploads to Cloudflare with a token of its own; it never writes back here.
+# The deploy step is the reason to be explicit: it is the one step that runs a
+# third-party program with secrets in its environment.
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+
+      # Pinned, like every other runtime here. Wrangler 4 declares
+      # `engines: node >=22`, and the runner's default Node is whatever GitHub
+      # ships that week — so the version that publishes the site would drift
+      # without a line in this file changing. Naming it means the smoke check
+      # above and the deploy below exercise the same runtime.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: .github/wrangler/package-lock.json
+
+      - name: Install mkdocs
+        run: pip install -r docs/requirements.txt
+
+      - name: Build the site
+        run: mkdocs build --strict -d "$PWD/site"
+
+      - name: What was built
+        run: |
+          echo "pages:"; find site -name '*.html' | sed 's|^site/||' | sort
+
+      # Only from main, and only with the secrets present: a fork's pull request
+      # sees neither, and must not be able to publish.
+      # UNCONDITIONAL, and before the deploy step. Installing the tool is the
+      # part a Wrangler bump can break, and it used to happen INSIDE the deploy
+      # step — which a pull request skips. So the branch that changed the
+      # publisher was the branch that never installed it, and a broken lockfile
+      # was discoverable only by merging it and watching production.
+      #
+      # `npm ci` installs EXACTLY the tree in the committed lockfile, every
+      # package checked against the integrity hash recorded there. It was
+      # `npx --yes wrangler@4`, which resolved the newest 4.x at run time and
+      # ran it with CLOUDFLARE_API_TOKEN in its environment.
+      #
+      # No Cloudflare secrets here: this step runs on pull requests, including
+      # from forks, and it does not need them.
+      - name: Install the pinned Wrangler
+        run: npm ci --prefix .github/wrangler --ignore-scripts
+
+      - name: Wrangler runs, and is the version the lockfile pins
+        run: |
+          set -euo pipefail
+          expected="$(node -p "require('./.github/wrangler/package-lock.json').packages['node_modules/wrangler'].version")"
+          actual="$(.github/wrangler/node_modules/.bin/wrangler --version | tr -d '[:space:]')"
+          echo "lockfile pins $expected; the installed binary reports $actual"
+          [ "$actual" = "$expected" ]
+
+      - name: Deploy to docs.muundo.dev
+        if: >-
+          github.event_name != 'pull_request' &&
+          github.ref == 'refs/heads/main' &&
+          github.event.repository.fork == false
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PAGES_DEPLOY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          .github/wrangler/node_modules/.bin/wrangler pages deploy site \
+            --project-name muundo-docs --branch main --commit-dirty=true

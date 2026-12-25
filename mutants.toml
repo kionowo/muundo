@@ -1,0 +1,36 @@
+# cargo-mutants configuration.
+#
+# Mutation testing answers the question tests cannot answer about themselves:
+# "would my suite CATCH a bug if one were introduced?" It rewrites the code
+# (flips a comparison, returns Default, skips a branch), reruns the tests, and
+# reports every mutant that survived — each survivor is a real, reachable
+# change to production behaviour that NO test noticed.
+#
+# Run:  cargo mutants --file core/src/parser/cpp.rs -j 4
+# List: cargo mutants --list
+
+# Only the workspace crates; the fuzz crate is nightly-only and excluded from
+# the workspace anyway.
+exclude_globs = [
+    "fuzz/**",
+    "**/benches/**",
+]
+
+# Mutating a `Display`/`Debug` body or a log message changes no behaviour any
+# test should assert on — those survivors are noise, not signal.
+exclude_re = [
+    "impl Display",
+    "impl Debug",
+    "fmt::Result",
+]
+
+# A mutant that makes the code loop forever must be killed by a timeout rather
+# than hanging the run. 5x the baseline test time is generous enough for the
+# slow server body-deadline tests while still catching infinite loops.
+timeout_multiplier = 5.0
+
+# Build artifacts on the 9p /workspace mount are 10-50x slower; keep them on
+# local disk (same rule as every other build in this repo).
+# NOTE: cargo-mutants copies the tree to a scratch dir per job; pointing
+# CARGO_TARGET_DIR at /tmp additionally keeps the shared target cache warm.
+additional_cargo_test_args = ["--quiet"]

@@ -1,0 +1,71 @@
+# The Muundo documentation site.
+#
+# `nav` is the authority on what ships: a document under `docs/` that is not
+# listed here fails the build (`--strict`), and so does a link that lands
+# nowhere, a link to a heading that does not exist, or a nav entry whose file is
+# gone. Everything under `docs/` is published: Muundo is Apache-2.0, so how to
+# build it and how it is laid out are publishable too.
+site_name: Muundo
+site_description: A typed code graph, computed rather than described — tree-sitter parsing, entities, call edges, metrics and reachability over fourteen languages.
+site_url: https://docs.muundo.dev/
+repo_url: https://github.com/kionowo/muundo
+edit_uri: ""
+
+docs_dir: docs
+
+# `--strict` alone catches none of these three: mkdocs reports an unpublished
+# document and a link to a missing heading at INFO and exits 0. Verified
+# 2026-08-26. Promoting them to warnings is what makes `--strict` fail.
+validation:
+  anchors: warn
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+# Makes the lowercase form of every page URL work; see the file for why.
+hooks:
+  - mkdocs_hooks.py
+
+nav:
+  - Home: index.md
+
+  - Start here:
+      - Getting started: GETTING-STARTED.md
+      - Examples: EXAMPLES.md
+      - Reference: REFERENCE.md
+      - What has been measured: MEASUREMENTS.md
+
+  - What it will not do:
+      - Design decisions: DESIGN-DECISIONS.md
+
+  - Contributing:
+      - Mutation testing: contributing/MUTATION-TESTING.md
+      - Releasing: contributing/RELEASING.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight: {anchor_linenums: true}

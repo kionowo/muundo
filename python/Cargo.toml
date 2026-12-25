@@ -1,0 +1,47 @@
+[package]
+name = "muundo"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Python bindings for muundo code analysis engine"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+# Shipped as a wheel on PyPI, never as a crate: the name `muundo` on
+# crates.io would be a cdylib nobody can depend on.
+publish = false
+
+[lib]
+name = "muundo"
+crate-type = ["cdylib"]
+# No rustdoc: the bindings are documented as Python, and their rustdoc would
+# land in target/doc/muundo/, where the CLI binary `muundo` writes its own.
+doc = false
+
+[package.metadata.maturin]
+name = "muundo"
+# Explicit nested layout: the extension is `muundo.muundo`, imported by the
+# package's __init__.py (`from muundo.muundo import *`). Stated so every build
+# path (maturin develop / build, from python/ or the repo root) produces the
+# SAME importable layout instead of relying on auto-detection.
+module-name = "muundo.muundo"
+strip = true
+compatibility = "manylinux2014"
+
+[dependencies]
+# `version` alongside `path`: cargo strips the path on publish and resolves
+# from the registry, so a path-only dependency makes the crate unpublishable.
+# Local builds still use ../core; only a published consumer sees the version.
+muundo-core = { path = "../core", version = "0.1.0" }
+# The stable ABI from 3.10: one wheel per platform serves every Python from
+# 3.10 on, instead of one wheel per Python version.
+pyo3 = { workspace = true, features = ["abi3-py310"] }
+serde_json = { workspace = true }
+
+# The workspace's lints reach a member ONLY through this block. Without it
+# `unsafe_code = "warn"` and the clippy set are declared and never applied —
+# they read as enabled in the root manifest while every crate compiles without
+# them. `core/tests/suite/workspace_lints.rs` fails when a member omits it.
+[lints]
+workspace = true

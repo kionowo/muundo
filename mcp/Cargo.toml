@@ -1,0 +1,37 @@
+[package]
+name = "muundo-mcp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Model Context Protocol server exposing the muundo code-analysis engine as tools an AI agent can call, over stdio"
+repository.workspace = true
+# A server, installed from the release archives and never added as a dependency: not published to crates.io.
+publish = false
+
+[[bin]]
+name = "muundo-mcp"
+path = "src/main.rs"
+
+[dependencies]
+# `version` alongside `path`: cargo strips the path on publish and resolves
+# from the registry, so a path-only dependency makes the crate unpublishable.
+# The MCP server links the engine directly and reuses its containment, limits
+# and recursion guards — it re-implements none of them.
+muundo-core = { path = "../core", version = "0.1.0" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The input loop stays responsive while analyses run in bounded worker tasks,
+# so a slow analysis cannot block cancellation, a ping, or another request.
+# `analyze` is CPU-bound (rayon), so it runs on `spawn_blocking`, not the async
+# workers themselves.
+tokio = { workspace = true }
+# Diagnostics go to STDERR only — stdout is the JSON-RPC channel and must carry
+# nothing else.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt", "env-filter"] }
+
+# The workspace's lints reach a member ONLY through this block (see the note in
+# server/Cargo.toml). `core/tests/suite/workspace_lints.rs` fails when a member omits it.
+[lints]
+workspace = true

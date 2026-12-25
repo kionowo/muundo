@@ -1,0 +1,114 @@
+name: Update Homebrew tap
+
+# When a release is published (not while it is a draft), render the formula in
+# kionowo/homebrew-muundo for that version, with the SHA-256s of the macOS and
+# Linux archives, and push it. The tap's own CI then installs it on macOS.
+#
+# Needs the secret HOMEBREW_TAP_DEPLOY_KEY: the private half of a deploy key
+# with write access on kionowo/homebrew-muundo, and on nothing else.
+# GITHUB_TOKEN cannot push to another repository, and a personal token
+# would let this workflow write wherever its owner can.
+#
+# It starts when release.yml has finished, and goes on only when that run was
+# a tag's and succeeded: the release it created with its own GITHUB_TOKEN
+# would not start a `release: published` workflow, but the end of the run
+# does start this one. By hand (Actions > Update Homebrew tap > Run workflow)
+# it takes a tag. It is safe to run again: an unchanged formula is not
+# committed twice.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to put in the formula (e.g. v0.1.0)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: >-
+      github.repository == 'kionowo/muundo' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+    steps:
+      # A pre-release (v0.2.0-rc.1) is not put in the formula: the tap follows
+      # releases only. Anything else that is not a version is refused.
+      - name: Check the tag
+        id: tag
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
+            echo "::notice::$TAG is a pre-release; the tap follows releases only."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::'$TAG' is not a release tag like v0.1.0"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.tag.outputs.release == 'true'
+        with:
+          ref: ${{ env.TAG }}
+          path: muundo
+
+      - name: Read the checksums from the release
+        if: steps.tag.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir sums
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.tar.gz.sha256' -D sums
+          version=${TAG#v}
+          # Errors go to stderr, so the annotation survives the $(...) it runs in.
+          sha() {
+            local f="sums/muundo-$version-$1.tar.gz.sha256" s
+            [ -f "$f" ] || { echo "::error::the release has no $f" >&2; return 1; }
+            s=$(awk '{print $1}' "$f")
+            [[ $s =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$f holds no SHA-256" >&2; return 1; }
+            echo "$s"
+          }
+          mac_arm=$(sha aarch64-apple-darwin) || exit 1
+          mac_intel=$(sha x86_64-apple-darwin) || exit 1
+          linux_arm=$(sha aarch64-unknown-linux-gnu) || exit 1
+          linux_intel=$(sha x86_64-unknown-linux-gnu) || exit 1
+          {
+            echo "VERSION=$version"
+            echo "MAC_ARM_SHA=$mac_arm"
+            echo "MAC_INTEL_SHA=$mac_intel"
+            echo "LINUX_ARM_SHA=$linux_arm"
+            echo "LINUX_INTEL_SHA=$linux_intel"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.tag.outputs.release == 'true'
+        with:
+          repository: kionowo/homebrew-muundo
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+
+      - name: Render the formula and push
+        if: steps.tag.outputs.release == 'true'
+        working-directory: tap
+        run: |
+          mkdir -p Formula
+          bash ../muundo/scripts/release/render-formula.sh "$VERSION" \
+            "$MAC_ARM_SHA" "$MAC_INTEL_SHA" "$LINUX_ARM_SHA" "$LINUX_INTEL_SHA" > Formula/muundo.rb
+          if [ -z "$(git status --porcelain Formula/muundo.rb)" ]; then echo "Formula already at $VERSION"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add Formula/muundo.rb
+          git commit -m "muundo $VERSION"
+          git push

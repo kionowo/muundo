@@ -1,0 +1,477 @@
+name: release
+
+# One tag, every registry, the same day. Pushing `v0.1.0` builds the three
+# commands for five platforms, the Python wheels and every SDK, checks that
+# each one installs and runs, and only then publishes all of them: crates.io,
+# PyPI (`muundo`), npm, NuGet, Maven Central, the Go module tag and a GitHub
+# release carrying the archives and their checksums. The PyPI client
+# (`muundo-client`) is published by its own workflow on the same tag,
+# pypi-client.yml: PyPI lets one workflow create one new project per run.
+#
+# A manual run (`workflow_dispatch`) builds and checks the same things and
+# publishes nothing unless `publish` is ticked. Run it before tagging.
+#
+# The publishing jobs run in the `release` environment. Give it required
+# reviewers in the repository settings and every publish waits for a person,
+# after the builds are green. What the environment must hold, and what each
+# registry must know of this repository before the first publish, is in
+# docs/contributing/RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to every registry (otherwise build and check only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # The one Rust every release job builds with, exactly: a release rebuilt
+  # from its tag with this toolchain gives the same binaries
+  # (docs/contributing/RELEASING.md). Moving it is a change to this line.
+  RUST_TOOLCHAIN: "1.99.1"
+
+jobs:
+  # The tag names the version every manifest declares, or nothing is built.
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for manifest in pyproject.toml sdks/python/pyproject.toml sdks/rust/Cargo.toml; do
+            grep -q "^version = \"$version\"" "$manifest" || { echo "::error::$manifest is not $version"; exit 1; }
+          done
+          grep -q "\"version\": \"$version\"" sdks/typescript/package.json || { echo "::error::package.json is not $version"; exit 1; }
+          grep -q "<version>$version</version>" sdks/java/pom.xml || { echo "::error::pom.xml is not $version"; exit 1; }
+          grep -q "<Version>$version</Version>" sdks/csharp/Muundo.Client.csproj || { echo "::error::the csproj is not $version"; exit 1; }
+          grep -q "^## $version " CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $version' section"; exit 1; }
+          # The grammars muundo patches are versioned `<upstream>-muundo.<n>`:
+          # upstream's number, then muundo's patch as a pre-release. Build
+          # metadata (`+muundo.N`) would not do: Cargo and crates.io ignore
+          # it, so two patches would be one version. Core pins exactly that
+          # version — a grammar published under another number would not be
+          # the one core resolves.
+          for grammar in typescript kotlin-ng arkts; do
+            manifest="grammars/tree-sitter-$grammar/Cargo.toml"
+            own=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$manifest" | head -1)
+            echo "$own" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-muundo\.[0-9]+$' || { echo "::error::$manifest is $own, not <upstream>-muundo.<n>"; exit 1; }
+            grep -F "package = \"muundo-tree-sitter-$grammar\"" Cargo.toml | grep -Fq "version = \"=$own\"" || { echo "::error::Cargo.toml does not pin muundo-tree-sitter-$grammar at =$own"; exit 1; }
+          done
+          # Every other grammar and the runtime are pinned exactly too: the
+          # published muundo-core carries these requirements, and they are
+          # what decide which grammars it builds whatever the consumer's lock.
+          loose=$(sed -n '/^\[workspace.dependencies\]/,/^\[/p' Cargo.toml | grep -E '^tree-sitter[a-z-]* = ' | grep -v '"=[0-9]' || true)
+          [ -z "$loose" ] || { echo "::error::Cargo.toml pins these with less than =x.y.z: $loose"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            [ "${GITHUB_REF_NAME}" = "v$version" ] || { echo "::error::tag ${GITHUB_REF_NAME} is not v$version"; exit 1; }
+            grep -q "^## $version — [0-9]" CHANGELOG.md || { echo "::error::CHANGELOG.md's $version section has no release date"; exit 1; }
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=${{ inputs.publish }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The licences of every crate the binaries link, with their texts, for the
+  # five platforms at once (about.toml). A crate under a licence about.toml
+  # does not accept fails the release here, before anything is built: an
+  # archive is redistributed whole, on-premises included, and carries them.
+  third-party:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Install cargo-about
+        run: cargo install cargo-about --version 0.9.3 --features cli --locked
+      - name: List the licences
+        run: cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-licenses
+          path: THIRD-PARTY-LICENSES.md
+
+  # `muundo`, `muundo-server` and `muundo-mcp`, built for each platform and
+  # run once on a real tree before they are archived.
+  #
+  # Linux builds inside manylinux_2_28 (AlmaLinux 8, glibc 2.28), so the
+  # binaries run on RHEL 8 and later, and a check fails the job when one
+  # needs a newer glibc. Every platform is built twice: `build`, which is
+  # released, and `rebuild`, the same commit from another directory with
+  # another cargo home. The `reproducible` job compares them byte for byte.
+  binaries:
+    needs: [version, third-party]
+    strategy:
+      fail-fast: true
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-pc-windows-msvc
+        copy: [build, rebuild]
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-pc-windows-msvc, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    env:
+      SRC: ${{ matrix.copy == 'build' && '.' || 'elsewhere/rebuild/muundo' }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.copy == 'build' && '.' || 'elsewhere/rebuild/muundo' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ${{ env.SRC }}
+      # Linux gets its toolchain inside the container (scripts/release/linux.sh).
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        if: runner.os != 'Linux'
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+          if [ "${{ matrix.copy }}" = rebuild ]; then
+            # Another place for the sources and the crates: a path that
+            # reaches a binary shows as a difference.
+            export CARGO_HOME="$RUNNER_TEMP/cargo-rebuild" MOUNT=/elsewhere/rebuild/muundo CONTAINER_CARGO_HOME=/tmp/elsewhere/cargo
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            bash scripts/release/linux.sh build "$TARGET"
+          else
+            bash scripts/release/build.sh "$TARGET"
+          fi
+      - name: Needs no glibc newer than 2.28, and runs on it
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/release/linux.sh check ${{ matrix.target }}
+      - name: Run it once
+        shell: bash
+        run: |
+          bin=target/${{ matrix.target }}/release
+          "$bin/muundo" analyze --root examples --output compact > report.json
+          python -c "import json; d = json.load(open('report.json'))['data']; assert d['entities'], 'no entity'; print(len(d['entities']), 'entities')"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: third-party-licenses
+          path: ${{ env.SRC }}
+      # Sorted entries, fixed times, owners and modes: the same bytes for the
+      # same binaries (scripts/release/archive.py).
+      - name: Archive
+        shell: bash
+        run: python scripts/release/archive.py "muundo-${{ needs.version.outputs.version }}-${{ matrix.target }}" ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.copy == 'build' && 'binaries' || 'rebuilt' }}-${{ matrix.target }}
+          path: |
+            ${{ env.SRC }}/muundo-*.tar.gz*
+            ${{ env.SRC }}/muundo-*.zip*
+
+  # Each platform's two builds, compared byte for byte. The platforms named
+  # in REPRODUCIBLE (all five) fail the release on any difference; one taken
+  # out is only reported. What each needs to be rebuilt elsewhere is in
+  # docs/contributing/RELEASING.md.
+  reproducible:
+    needs: [version, binaries]
+    runs-on: ubuntu-24.04
+    env:
+      REPRODUCIBLE: >-
+        x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+        x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{binaries,rebuilt}-*"
+          path: built
+      - run: bash scripts/release/compare.sh built
+
+  # One abi3 wheel per platform serves every Python from 3.10: imported
+  # under the oldest and the newest before it may be published.
+  wheels:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64, manylinux: "2_28" }
+          - { os: ubuntu-22.04-arm, target: aarch64, manylinux: "2_28" }
+          - { os: macos-15-intel, target: x86_64, manylinux: "" }
+          - { os: macos-15, target: aarch64, manylinux: "" }
+          - { os: windows-2022, target: x64, manylinux: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+          args: --release --locked --out dist
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.10
+            3.13
+      - name: Import under 3.10 and 3.13
+        shell: bash
+        run: |
+          for py in 3.10 3.13; do
+            python$py -m venv "venv$py" 2>/dev/null || py -$py -m venv "venv$py"
+            bin="venv$py/bin"; [ -d "$bin" ] || bin="venv$py/Scripts"
+            "$bin/python" -m pip install --no-index --find-links dist muundo
+            "$bin/python" -c "import muundo; r = muundo.MuundoAnalyzer('examples', ['python']).analyze(); assert r.entities; print('$py:', len(r.entities), 'entities')"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-${{ matrix.os }}-${{ matrix.target }}
+          path: dist/*.whl
+
+  sdist:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  # Every published crate packaged and built from its own tarball, as crates.io will
+  # build it: a file outside a crate, or a dependency only the workspace
+  # resolves, fails here and not after the publish.
+  crates:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - run: cargo package --workspace --exclude muundo --exclude muundo-server --exclude muundo-mcp --locked
+      - run: cargo package --manifest-path sdks/rust/Cargo.toml
+
+  # The SDKs, each built the way its registry receives it, then run against
+  # a real server by the conformance suite.
+  sdks:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "stable"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build each package
+        run: |
+          python -m pip install build
+          python -m build sdks/python --outdir sdk-dist/python
+          (cd sdks/typescript && npm ci && npm run build && npm pack --pack-destination ../../sdk-dist)
+          dotnet pack sdks/csharp -c Release -o sdk-dist/nuget
+          mvn -B -q -f sdks/java/pom.xml -DskipTests package
+          (cd sdks/go && go vet ./...)
+      - name: Conformance
+        env:
+          MUUNDO_CONFORMANCE_STRICT: "1"
+        run: |
+          cargo build --release --locked -p muundo-server
+          sdks/conformance/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-dist
+          path: sdk-dist
+
+  # ---- Publishing: only on the tag, or a manual run with `publish` ticked,
+  # ---- and only once every build above is green.
+
+  publish-crates:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      # In dependency order: the three grammars, then muundo-core, then the
+      # command and the client. A first release is six new crates and
+      # crates.io lets a burst through and then one every ten minutes, so the
+      # script skips what is already published and waits out a 429 (up to
+      # ninety minutes, then fails; a rerun resumes). The job's own limit
+      # leaves room for that wait.
+      - run: bash scripts/release/publish-crates.sh
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  # Trusted publishing: PyPI knows this repository, this workflow and the
+  # `release` environment, and no token is stored anywhere.
+  publish-pypi:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{wheels-*,sdist}"
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+
+  publish-npm:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - working-directory: sdks/typescript
+        run: npm ci && npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  publish-nuget:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-dist
+          path: sdk-dist
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet nuget push "sdk-dist/nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+
+  publish-maven:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - run: mvn -B -f sdks/java/pom.xml -P release -DskipTests deploy
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
+  # A Go module in a subdirectory is released by a tag carrying its path.
+  publish-go:
+    needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          tag="sdks/go/v${{ needs.version.outputs.version }}"
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+          # The proxy learns of a tag when first asked, and the first ask can
+          # miss while it fetches: ten tries, thirty seconds apart.
+          url="https://proxy.golang.org/github.com/kionowo/muundo/sdks/go/@v/v${{ needs.version.outputs.version }}.info"
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fsS "$url" && exit 0
+            echo "the module proxy does not have $tag yet (try $try of 10)"
+            sleep 30
+          done
+          echo "::error::proxy.golang.org still has no $tag"
+          exit 1
+
+  github-release:
+    needs: [version, publish-crates, publish-pypi]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: release
+      # The notes are the CHANGELOG's section for this version, nothing else.
+      - run: awk '/^## ${{ needs.version.outputs.version }} /{on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          name: muundo ${{ needs.version.outputs.version }}
+          body_path: notes.md
+          files: release/*

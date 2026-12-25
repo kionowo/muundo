@@ -1,0 +1,10 @@
+# C#'s operators written like a call: the compiler reads them and they run nothing.
+# Source: C# 12 language reference, operators and expressions.
+#
+# One name per line; a line starting with # is a comment.
+nameof
+typeof
+sizeof
+default
+checked
+unchecked

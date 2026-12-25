@@ -1,0 +1,1 @@
+{"repository_name":"r","extracted_at":"t","entities":[],"dependencies":[],"call_edges":[],"metrics_by_entity":{"a.py::f":{"fan_in":0,"fan_out":0,"cyclomatic_complexity":1}},"fragility":{"score":0.0,"level":"low","risk_factors":[]},"hotspots":[],"metadata":{},"file_hashes":{"a.py::f":"0000000000000000000000000000000000000000000000000000000000000000"},"version":"0.1.0"}

@@ -1,0 +1,214 @@
+# Dependabot: one entry per ecosystem the repository ships or builds with,
+# grouped per ecosystem. The engine and the tooling are checked monthly, the
+# SDKs weekly (their registries move faster). Security updates arrive
+# immediately, exempt from the schedule. Nothing merges by itself: every
+# update is a pull request a person reviews.
+version: 2
+
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "rust"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # The fuzz crate is EXCLUDED from the workspace, so it has its own manifest
+  # and its own lock, and the entry above does not reach it. Its lock is
+  # committed because CI type-checks these targets with `--locked`; committed
+  # and unwatched is how a dependency set gets frozen on purpose, which is the
+  # thing that entry exists to prevent.
+  - package-ecosystem: "cargo"
+    directory: "/fuzz"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "rust"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      fuzz-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pip-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      docker:
+        patterns:
+          - '*'
+  # The actions CI runs. They were the one ecosystem nobody watched, which is
+  # what made pinning them to a SHA a cost: an unwatched pin goes stale and
+  # keeps a known-bad version instead of a moving one. Pinned AND proposed for
+  # review is the pair that works; either alone is worse than the other.
+  # Dependabot rewrites the SHA and updates the `# vX.Y.Z` comment beside it.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "chore(actions)"
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # The pinned Wrangler used to publish docs.muundo.dev. Not a dependency of
+  # muundo: it is the deploy tool, and it holds the Cloudflare token while it
+  # runs, which is exactly why its version is locked and reviewed rather than
+  # resolved from a tag at deploy time.
+  - package-ecosystem: "npm"
+    directory: "/.github/wrangler"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      wrangler-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # The SDKs: each is published to its own registry, so each is watched.
+  # sdks/rust is EXCLUDED from the workspace and has its own lock, committed
+  # because CI builds it with `--locked`.
+  - package-ecosystem: "cargo"
+    directory: "/sdks/rust"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "rust"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      sdk-rust-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directory: "/sdks/typescript"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "typescript"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      sdk-typescript-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # TypeScript 7 is the new native compiler; the SDK moves to it
+    # deliberately, after 0.1.0.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: "gomod"
+    directory: "/sdks/go"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      sdk-go-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "nuget"
+    directory: "/sdks/csharp"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "dotnet"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      sdk-csharp-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "maven"
+    directory: "/sdks/java"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "java"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      sdk-java-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "nuget"
+    directory: "/scripts/csharp_callgraph"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "dotnet"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      csharp-callgraph-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # The C# measurement oracle: a new Roslyn changes the reference the C#
+    # figures are measured against, so it moves with a remeasure.
+    ignore:
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types: ["version-update:semver-major"]

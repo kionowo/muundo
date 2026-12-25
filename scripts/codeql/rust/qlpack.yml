@@ -1,0 +1,4 @@
+name: versus/rust-calls
+version: 0.0.1
+dependencies:
+  codeql/rust-all: "*"

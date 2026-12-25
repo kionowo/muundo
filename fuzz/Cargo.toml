@@ -1,0 +1,40 @@
+[package]
+name = "muundo-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+muundo-core = { path = "../core" }
+serde_json = "1"
+tempfile = "3"
+
+[[bin]]
+name = "parse_file"
+path = "fuzz_targets/parse_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_report"
+path = "fuzz_targets/verify_report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_path"
+path = "fuzz_targets/verify_path.rs"
+test = false
+doc = false
+bench = false
+
+# Fuzz targets are built standalone; keep them out of the workspace so a plain
+# `cargo build` at the root never needs the nightly-only sanitizer flags.
+[workspace]
+members = ["."]
