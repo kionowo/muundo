@@ -1,0 +1,54 @@
+[package]
+name = "muundo-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Command-line interface to the muundo code-analysis engine: analyze, metrics, fragility, hotspots, and offline verification of a report against the sources it describes"
+repository.workspace = true
+
+# The library is the whole command line, so a binary that adds languages or
+# subcommands reuses every command, flag and exit code of this one.
+[lib]
+name = "muundo_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "muundo"
+path = "src/main.rs"
+
+[dependencies]
+# `version` alongside `path`: cargo strips the path on publish and resolves
+# from the registry, so a path-only dependency makes the crate unpublishable.
+# Local builds still use ../core; only a published consumer sees the version.
+muundo-core = { path = "../core", version = "0.1.0" }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+blake3 = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# The installer's tests read back the Codex configuration it edits, to check
+# it is still TOML and still holds what was there.
+toml = { version = "1.1.6", default-features = false, features = ["std", "parse"] }
+# The grammar the test program's language module reads, under another name.
+tree-sitter-python = { workspace = true }
+
+# A program built on the command line, with a language module of its own. Its
+# own `main`: the binary is both the tests and the program they run, one
+# process per command, since a program registers its languages once.
+[[test]]
+name = "program"
+harness = false
+
+# The workspace's lints reach a member ONLY through this block. Without it
+# `unsafe_code = "warn"` and the clippy set are declared and never applied —
+# they read as enabled in the root manifest while every crate compiles without
+# them. `core/tests/suite/workspace_lints.rs` fails when a member omits it.
+[lints]
+workspace = true

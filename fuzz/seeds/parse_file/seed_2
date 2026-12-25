@@ -1,0 +1,1 @@
+class S extends B { m(x: number): number { return x; } }

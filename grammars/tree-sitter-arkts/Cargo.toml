@@ -1,0 +1,22 @@
+[package]
+name = "muundo-tree-sitter-arkts"
+description = "ArkTS grammar for tree-sitter, vendored by muundo with one grammar fix"
+version = "0.3.0-muundo.1"
+license = "MIT"
+edition = "2021"
+repository = "https://github.com/kionowo/muundo"
+readme = "README.md"
+build = "bindings/rust/build.rs"
+
+[lib]
+name = "tree_sitter_arkts"
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+tree-sitter = "0.27"

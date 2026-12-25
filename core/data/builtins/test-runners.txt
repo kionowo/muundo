@@ -1,0 +1,26 @@
+# The globals a JavaScript test runner puts in scope for every test file.
+# Source: Jest 29, Mocha 10, Jasmine 5 and Vitest 1 (with `globals: true`).
+#
+# One name per line; a line starting with # is a comment.
+describe
+fdescribe
+xdescribe
+it
+fit
+xit
+test
+xtest
+expect
+expectTypeOf
+assertType
+beforeAll
+afterAll
+beforeEach
+afterEach
+before
+after
+context
+specify
+suite
+jest
+vi

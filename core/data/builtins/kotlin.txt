@@ -1,0 +1,81 @@
+# Functions and types of the packages every Kotlin file imports by default
+# (kotlin.*, kotlin.collections.*, kotlin.text.*) that no library type commonly
+# declares as a member a lambda's receiver would answer first. The scope functions
+# (apply, run, let, also, with) are left out: inside a Gradle script,
+# apply(plugin = ...) is the project's.
+# Source: Kotlin 2.0 standard library, "Default imports".
+#
+# One name per line; a line starting with # is a comment.
+listOf
+listOfNotNull
+mutableListOf
+arrayListOf
+emptyList
+setOf
+setOfNotNull
+mutableSetOf
+hashSetOf
+linkedSetOf
+emptySet
+mapOf
+mutableMapOf
+hashMapOf
+linkedMapOf
+emptyMap
+arrayOf
+arrayOfNulls
+emptyArray
+intArrayOf
+longArrayOf
+shortArrayOf
+byteArrayOf
+charArrayOf
+floatArrayOf
+doubleArrayOf
+booleanArrayOf
+sequenceOf
+emptySequence
+generateSequence
+buildList
+buildSet
+buildMap
+buildString
+println
+print
+readln
+readLine
+require
+requireNotNull
+check
+checkNotNull
+error
+TODO
+lazy
+repeat
+maxOf
+minOf
+Pair
+Triple
+Regex
+StringBuilder
+ArrayList
+HashMap
+HashSet
+LinkedHashMap
+LinkedHashSet
+IllegalArgumentException
+IllegalStateException
+IndexOutOfBoundsException
+NoSuchElementException
+NullPointerException
+UnsupportedOperationException
+NotImplementedError
+ArithmeticException
+ClassCastException
+NumberFormatException
+ConcurrentModificationException
+AssertionError
+RuntimeException
+Exception
+Error
+Throwable

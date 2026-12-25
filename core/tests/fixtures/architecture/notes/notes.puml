@@ -1,0 +1,38 @@
+@startuml
+!include <C4/C4_Container>
+title The notes app
+
+System_Boundary(notes, "Notes") {
+    AddProperty("muundo.paths", "src/ui/**")
+    Container(ui, "UI", "TypeScript")
+    AddProperty("muundo.paths", "src/api/**")
+    AddProperty("muundo.serves", "/api/**")
+    Container_Boundary(api, "API") {
+        AddProperty("muundo.paths", "src/api/repo/**")
+        Component(repo, "Repository", "TypeScript")
+        ' muundo billing paths src/api/billing/**
+        Component(billing, "Billing", "TypeScript")
+    }
+    ' muundo jobs paths src/jobs/**
+    Container(jobs, "Jobs", "TypeScript")
+    ' muundo lib paths src/lib/**
+    Container(lib, "Lib", "TypeScript")
+    ' muundo db tables *
+    ContainerDb(db, "Database", "PostgreSQL")
+}
+' muundo stripe modules stripe
+System_Ext(stripe, "Stripe")
+
+Rel(ui, api, "Calls", "HTTPS")
+Rel(ui, repo, "Reads directly", $tags="forbidden")
+Rel(ui, db, "Queries", $tags="forbidden")
+Rel(jobs, db, "Queries", $tags="forbidden")
+Rel(api, db, "Queries", $tags="forbidden")
+Rel(repo, db, "Reads and writes", "SQL")
+Rel(ui, stripe, "Pays", $tags="forbidden")
+Rel(jobs, stripe, "Pays", $tags="forbidden")
+Rel(api, stripe, "Pays", $tags="forbidden")
+Rel(lib, stripe, "Pays", $tags="forbidden")
+Rel(billing, stripe, "Charges", "HTTPS")
+Rel(jobs, ui, "Renders", $tags="forbidden")
+@enduml

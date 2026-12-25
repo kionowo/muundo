@@ -1,0 +1,117 @@
+[package]
+name = "muundo-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+description = "High-performance code analysis engine with tree-sitter parsing, call/dependency graphs, and architectural metrics"
+keywords = ["code-analysis", "tree-sitter", "call-graph", "dependency-graph", "metrics"]
+categories = ["development-tools", "algorithms"]
+build = "build.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+rayon = { workspace = true }
+petgraph = { workspace = true }
+tree-sitter = { workspace = true }
+tree-sitter-python = { workspace = true }
+tree-sitter-javascript = { workspace = true }
+tree-sitter-rust = { workspace = true }
+tree-sitter-typescript = { workspace = true }
+tree-sitter-go = { workspace = true }
+tree-sitter-java = { workspace = true }
+tree-sitter-c-sharp = { workspace = true }
+tree-sitter-c = { workspace = true }
+tree-sitter-cpp = { workspace = true }
+tree-sitter-ada = { workspace = true }
+tree-sitter-kotlin-ng = { workspace = true }
+tree-sitter-arkts = { workspace = true }
+tree-sitter-yaml = { workspace = true }
+tree-sitter-php = { workspace = true }
+blake3 = { workspace = true }
+ignore = { workspace = true }
+json5 = { workspace = true }
+# File URIs for the language-server client (`lsp.rs`). Already in the tree
+# (`axum` and `form_urlencoded` pull the same version), so it adds no crate;
+# `url` would bring `idna` and its Unicode tables for a conversion that only
+# needs percent-encoding and the RFC 8089 path rules.
+percent-encoding = "2.3"
+# The hasher of the analyzer's maps. Already in the tree (tree-sitter pulls the
+# same version); seeded at random per process like the standard one, and a
+# fifth of call resolution was spent in SipHash.
+foldhash = "0.2"
+# Already in the tree through `regex` and `ignore` (MIT or Unlicense): finds
+# where a kept answer says when it was made, so it can be given again.
+memchr = "2"
+# The architecture declaration (`architecture/`). `globset` is already in the
+# tree through `ignore`; `toml` and `serde-saphyr` read the two declaration
+# formats JSON5 does not. `serde-saphyr` is pure Rust and refuses malformed
+# YAML instead of panicking, which matters for a file a caller supplies.
+globset = "0.4"
+toml = { version = "1.1.6", default-features = false, features = ["std", "serde", "parse"] }
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
+
+[target.'cfg(unix)'.dependencies]
+# O_NOFOLLOW for the containment-safe file open in parse_file_contained.
+libc = "0.2"
+
+# Peak-RSS regression benchmark (custom harness; prints a report, no criterion).
+[[bench]]
+name = "peak_rss"
+harness = false
+
+# Fragility fast-plan benchmark: full vs fragility query plan on one workspace,
+# confirming the fast plan skips call-graph/state-flow/hotspot/reachability work.
+[[bench]]
+name = "fragility_plan"
+harness = false
+
+# Cyclomatic-carry benchmark: parse-time fold vs the old serial re-walk.
+[[bench]]
+name = "cyclomatic_carry"
+harness = false
+
+# Composite single-pass extraction vs separate focused walks, multi-language.
+[[bench]]
+name = "composite_extraction"
+harness = false
+
+# Call-resolution scaling: many classes sharing method names (quadratic shape).
+[[bench]]
+name = "call_resolution"
+harness = false
+
+[[bench]]
+name = "scope_attribution"
+harness = false
+
+# Windows-only. Already in the tree (`ignore` -> `winapi-util`), so not a new
+# crate. Needed for `GetFinalPathNameByHandleW`: the only way to ask which path
+# a HANDLE actually resolves to. std has no equivalent, and re-resolving the
+# name instead is what leaves a race.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+# The workspace's lints reach a member ONLY through this block. Without it
+# `unsafe_code = "warn"` and the clippy set are declared and never applied —
+# they read as enabled in the root manifest while every crate compiles without
+# them. `core/tests/suite/workspace_lints.rs` fails when a member omits it.
+[lints]
+workspace = true
+
+[features]
+# What muundo's own tests observe and no shipped binary needs: how many calls
+# an analysis took from the call store. Turned on below, for tests only.
+test-hooks = []
+
+[dev-dependencies]
+# The crate's own tests build it with `test-hooks`. A path-only
+# dev-dependency is dropped when the crate is published.
+muundo-core = { path = ".", features = ["test-hooks"] }
+

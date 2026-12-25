@@ -1,0 +1,94 @@
+[workspace]
+members = [
+  "core",
+  "cli",
+  "server",
+  "mcp",
+  "python",
+  # The three grammars muundo patches, published beside it as
+  # `muundo-tree-sitter-*`: members, so one `cargo package --workspace`
+  # packages each crate against the others before any is on crates.io.
+  "grammars/tree-sitter-typescript",
+  "grammars/tree-sitter-kotlin-ng",
+  "grammars/tree-sitter-arkts",
+]
+# The fuzz crate builds only under nightly with sanitizer flags; keeping it out
+# of the workspace means a plain stable `cargo build`/`cargo test` at the root
+# never tries to compile it.
+exclude = ["fuzz", "sdks/rust"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Kionowo"]
+license = "Apache-2.0"
+repository = "https://github.com/kionowo/muundo"
+homepage = "https://muundo.dev"
+documentation = "https://docs.rs/muundo-core"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+tokio = { version = "1.49", features = ["full"] }
+rayon = "1"
+petgraph = "0.6"
+# The runtime and every grammar are pinned EXACTLY. `cargo package` writes these
+# requirements into muundo-core's published manifest, so a given muundo-core
+# builds the same grammars whatever the consumer's lock says: a grammar patch
+# changes what a file parses into, and the parse cache, the snapshot id and
+# `grammar_versions` all name the engine by these versions. Built from
+# crates.io, `core/build.rs` reads them back from that manifest. Moving one is a
+# muundo release, never a consumer's `cargo update`.
+tree-sitter = "=0.27.3"
+tree-sitter-python = "=0.25.0"
+tree-sitter-javascript = "=0.25.0"
+tree-sitter-rust = "=0.24.2"
+# Vendored with one grammar fix; see grammars/tree-sitter-typescript/README.md.
+tree-sitter-typescript = { package = "muundo-tree-sitter-typescript", path = "grammars/tree-sitter-typescript", version = "=0.23.2-muundo.1" }
+tree-sitter-go = "=0.25.0"
+tree-sitter-java = "=0.23.5"
+tree-sitter-c-sharp = "=0.25.0"
+tree-sitter-c = "=0.24.2"
+tree-sitter-cpp = "=0.23.4"
+tree-sitter-ada = "=0.9.2"
+# Vendored with one scanner fix; see grammars/tree-sitter-kotlin-ng/README.md.
+tree-sitter-kotlin-ng = { package = "muundo-tree-sitter-kotlin-ng", path = "grammars/tree-sitter-kotlin-ng", version = "=1.1.0-muundo.2" }
+# ArkTS (HarmonyOS): a fork of tree-sitter-typescript that keeps every node
+# kind and adds nine — ArkUI structs, annotations, lazy imports. Vendored with
+# the TypeScript grammar's fix; see grammars/tree-sitter-arkts/README.md.
+tree-sitter-arkts = { package = "muundo-tree-sitter-arkts", path = "grammars/tree-sitter-arkts", version = "=0.3.0-muundo.1" }
+tree-sitter-yaml = "=0.7.2"
+tree-sitter-php = "=0.25.2"
+blake3 = "1.5"
+ignore = "0.4"
+json5 = "1.3"
+pyo3 = { version = "0.29", features = ["extension-module", "serde"] }
+clap = { version = "4.5", features = ["derive"] }
+axum = "0.8"
+tower = { version = "0.5", features = ["limit", "load-shed", "timeout", "util"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "catch-panic"] }
+futures-util = "0.3"
+# Driven directly (not through `axum::serve`) so the HTTP/1 header-read timeout
+# can be set: without it a slow client that opens a connection and never
+# finishes its headers holds a task and a file descriptor forever, unauthenticated.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["server-auto", "tokio", "service"] }
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[workspace.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--document-private-items"]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[profile.dist]
+inherits = "release"
+lto = "thin"

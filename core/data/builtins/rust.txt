@@ -1,0 +1,39 @@
+# The names Rust's prelude answers for: the variant constructors, then the macros
+# of the standard library every file can use. A macro is listed without its `!`.
+# Source: Rust 2021 edition, std::prelude::v1 and the macros of std.
+#
+# One name per line; a line starting with # is a comment.
+Some
+None
+Ok
+Err
+drop
+println
+print
+eprintln
+eprint
+format
+write
+writeln
+vec
+panic
+assert
+assert_eq
+assert_ne
+debug_assert
+debug_assert_eq
+debug_assert_ne
+dbg
+todo
+unimplemented
+unreachable
+matches
+include_str
+include_bytes
+env
+stringify
+concat
+line
+file
+column
+compile_error

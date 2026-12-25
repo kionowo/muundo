@@ -1,0 +1,223 @@
+{
+ "model": {
+  "softwareSystems": [
+   {
+    "containers": [
+     {
+      "description": "The web application",
+      "documentation": {},
+      "id": "2",
+      "name": "Web",
+      "properties": {
+       "muundo.paths": "shop/web/**",
+       "structurizr.dsl.identifier": "web"
+      },
+      "relationships": [
+       {
+        "description": "Calls",
+        "destinationId": "3",
+        "id": "10",
+        "sourceId": "2",
+        "tags": "Relationship",
+        "technology": "HTTPS"
+       },
+       {
+        "description": "Reads orders directly",
+        "destinationId": "4",
+        "id": "11",
+        "sourceId": "2",
+        "tags": "Relationship,forbidden"
+       },
+       {
+        "description": "Queries",
+        "destinationId": "8",
+        "id": "12",
+        "sourceId": "2",
+        "tags": "Relationship,forbidden"
+       },
+       {
+        "description": "Pays",
+        "destinationId": "9",
+        "id": "16",
+        "sourceId": "2",
+        "tags": "Relationship,forbidden"
+       }
+      ],
+      "tags": "Element,Container",
+      "technology": "Python"
+     },
+     {
+      "components": [
+       {
+        "description": "Orders in the database",
+        "documentation": {},
+        "id": "4",
+        "name": "Store",
+        "properties": {
+         "muundo.paths": "shop/api/store/**",
+         "structurizr.dsl.identifier": "store"
+        },
+        "relationships": [
+         {
+          "description": "Reads and writes",
+          "destinationId": "8",
+          "id": "15",
+          "sourceId": "4",
+          "tags": "Relationship",
+          "technology": "SQL"
+         }
+        ],
+        "tags": "Element,Component",
+        "technology": "Python"
+       },
+       {
+        "description": "Charges through Stripe",
+        "documentation": {},
+        "id": "5",
+        "name": "Billing",
+        "properties": {
+         "muundo.paths": "shop/api/billing/**",
+         "structurizr.dsl.identifier": "billing"
+        },
+        "relationships": [
+         {
+          "description": "Charges",
+          "destinationId": "9",
+          "id": "21",
+          "sourceId": "5",
+          "tags": "Relationship",
+          "technology": "HTTPS"
+         }
+        ],
+        "tags": "Element,Component",
+        "technology": "Python"
+       }
+      ],
+      "description": "Orders and payments",
+      "documentation": {},
+      "id": "3",
+      "name": "API",
+      "properties": {
+       "muundo.paths": "shop/api/**",
+       "muundo.serves": "/api/**",
+       "structurizr.dsl.identifier": "api"
+      },
+      "relationships": [
+       {
+        "description": "Queries",
+        "destinationId": "8",
+        "id": "14",
+        "sourceId": "3",
+        "tags": "Relationship,forbidden"
+       },
+       {
+        "description": "Pays",
+        "destinationId": "9",
+        "id": "20",
+        "sourceId": "3",
+        "tags": "Relationship,forbidden"
+       }
+      ],
+      "tags": "Element,Container",
+      "technology": "FastAPI"
+     },
+     {
+      "description": "Background jobs",
+      "documentation": {},
+      "id": "6",
+      "name": "Worker",
+      "properties": {
+       "muundo.paths": "shop/worker/**",
+       "structurizr.dsl.identifier": "worker"
+      },
+      "relationships": [
+       {
+        "description": "Queries",
+        "destinationId": "8",
+        "id": "13",
+        "sourceId": "6",
+        "tags": "Relationship,forbidden"
+       },
+       {
+        "description": "Pays",
+        "destinationId": "9",
+        "id": "18",
+        "sourceId": "6",
+        "tags": "Relationship,forbidden"
+       },
+       {
+        "description": "Renders",
+        "destinationId": "2",
+        "id": "22",
+        "sourceId": "6",
+        "tags": "Relationship,forbidden"
+       }
+      ],
+      "tags": "Element,Container",
+      "technology": "Python"
+     },
+     {
+      "description": "Formatting",
+      "documentation": {},
+      "id": "7",
+      "name": "Shared",
+      "properties": {
+       "muundo.paths": "shop/shared/**",
+       "structurizr.dsl.identifier": "shared"
+      },
+      "relationships": [
+       {
+        "description": "Pays",
+        "destinationId": "9",
+        "id": "19",
+        "sourceId": "7",
+        "tags": "Relationship,forbidden"
+       }
+      ],
+      "tags": "Element,Container",
+      "technology": "Python"
+     },
+     {
+      "description": "Orders and users",
+      "documentation": {},
+      "id": "8",
+      "name": "Database",
+      "properties": {
+       "muundo.tables": "*",
+       "structurizr.dsl.identifier": "db"
+      },
+      "tags": "Element,Container,Database",
+      "technology": "PostgreSQL"
+     }
+    ],
+    "documentation": {},
+    "id": "1",
+    "name": "Shop",
+    "properties": {
+     "structurizr.dsl.identifier": "shop"
+    },
+    "relationships": [
+     {
+      "description": "Pays",
+      "destinationId": "9",
+      "id": "17",
+      "linkedRelationshipId": "16",
+      "sourceId": "1"
+     }
+    ],
+    "tags": "Element,Software System"
+   },
+   {
+    "description": "Payments",
+    "documentation": {},
+    "id": "9",
+    "name": "Stripe",
+    "properties": {
+     "muundo.modules": "stripe",
+     "structurizr.dsl.identifier": "stripe"
+    },
+    "tags": "Element,Software System,External"
+   }
+  ]
+ }
+}

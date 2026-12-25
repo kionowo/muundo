@@ -1,0 +1,51 @@
+[package]
+name = "muundo-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "HTTP server exposing the muundo code-analysis engine, with per-request memory admission, response spooling and containment of the analyzed path"
+repository.workspace = true
+
+[[bin]]
+name = "muundo-server"
+path = "src/main.rs"
+
+[dependencies]
+# `version` alongside `path`: cargo strips the path on publish and resolves
+# from the registry, so a path-only dependency makes the crate unpublishable.
+# Local builds still use ../core; only a published consumer sees the version.
+muundo-core = { path = "../core", version = "0.1.0" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt", "env-filter"] }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+futures-util = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+# Spooled-response temp files: secure names + correct cross-platform cleanup
+# (the OS removes the file when the last handle closes — including Windows,
+# where a manual delete-then-close ordering leaks).
+tempfile = "3"
+
+# statvfs/statfs on the temp dir at startup (spool-budget capacity probe).
+# Unix-only: the Windows build resolves the temp capacity to "unknown" and
+# skips the filesystem clamp (see `probe_temp_capacity`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# `test-util` enables tokio's paused clock (`start_paused`) for the body-timeout
+# deadline test — deterministic, no wall-clock sleeps.
+tokio = { workspace = true, features = ["test-util"] }
+
+# The workspace's lints reach a member ONLY through this block. Without it
+# `unsafe_code = "warn"` and the clippy set are declared and never applied —
+# they read as enabled in the root manifest while every crate compiles without
+# them. `core/tests/suite/workspace_lints.rs` fails when a member omits it.
+[lints]
+workspace = true

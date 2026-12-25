@@ -1,0 +1,14 @@
+# Files muundo's own walk skips when it analyses this repository (its
+# self-analysis quality gate, and anyone who points muundo at this tree). Git
+# still tracks everything here — `.ignore` is read by muundo's walker, not git.
+#
+# The client SDKs under `sdks/` are separate libraries in their own languages
+# with their own quality bars; they are not the engine, so they are not held to
+# the engine's self-analysis ceilings (complexity, 100% doc coverage).
+sdks/
+
+# graft's cards are gitignored but should stay greppable: ripgrep reads
+# .ignore before .gitignore, so this re-admits the tree to search only.
+!graft/
+graft/.cache/
+graft/.graph/

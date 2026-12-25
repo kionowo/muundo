@@ -1,0 +1,26 @@
+[package]
+name = "muundo-client"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Thin HTTP client for the muundo analysis server (muundo-server)"
+authors = ["Kionowo"]
+repository = "https://github.com/kionowo/muundo"
+homepage = "https://muundo.dev"
+documentation = "https://docs.rs/muundo-client"
+readme = "README.md"
+keywords = ["muundo", "code-analysis", "static-analysis", "call-graph", "client"]
+categories = ["api-bindings", "development-tools"]
+
+# Not a member of the muundo workspace: it is a standalone client crate for
+# downstream users, and it resolves its own (client-side) dependencies.
+
+[dependencies]
+# ureq 3's default `rustls` feature brings aws-lc-rs, which builds C code (and
+# cmake on some hosts) in every consumer. ureq 2 used ring, which needs none of
+# that, so the provider-less feature is taken and ring is passed explicitly
+# (see `MuundoClient::new`). `rustls-webpki-roots` keeps the same trust roots.
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

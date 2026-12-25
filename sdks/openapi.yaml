@@ -1,0 +1,496 @@
+openapi: 3.0.3
+info:
+  title: Muundo HTTP API
+  description: >
+    A typed code graph, computed from the source rather than described. The
+    server exposes seven endpoints: a liveness probe, a capability description,
+    the analysis itself, the verification of a report against its tree, a
+    snapshot store, questions asked of a stored snapshot, and the check of a
+    stored snapshot against a declared architecture. This document is the single
+    source of truth for the API, for the hand-written SDKs under `sdks/`, which
+    wrap all seven, and for generating a client in any other language.
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+servers:
+  - url: http://localhost:8080
+    description: Local server (default port)
+  - url: https://muundo.example.com
+    description: Your deployment behind a reverse proxy
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Liveness probe
+      description: Always open, even when no API key is configured. The platform probe.
+      responses:
+        "200":
+          description: The process is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /info:
+    get:
+      operationId: info
+      summary: Server identity and capability
+      description: Name, version, and the languages this build can parse.
+      responses:
+        "200":
+          description: Server information.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InfoResponse"
+  /analyze:
+    post:
+      operationId: analyze
+      summary: Analyse a codebase
+      description: >
+        Analyse the tree at `root` and return the report. Requires the
+        `X-API-Key` header; the analysis is read-only and has no side effects,
+        so a client may safely retry it on a transient network error. `root` is
+        confined to the server's configured workspace base when one is set.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequest"
+      responses:
+        "200":
+          description: The analysis report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisReport"
+        "400":
+          description: The request did not parse, or a language filter is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The API key is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The root is outside the server's workspace base.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: The request body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: The analysis failed internally (no filesystem path is disclosed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: The server is at capacity; retry after a short wait.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /verify:
+    post:
+      operationId: verify
+      summary: Check a report against the tree it describes
+      description: >
+        Re-read every file and configuration the report lists, re-run the
+        analysis and compare. A failed verification is a 200 with
+        `verified: false`; a 4xx means nothing was checked. The report travels
+        whole, parsed under the engine's structural budget; the body cap is
+        64 MiB or what half the memory budget can hold.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyRequest"
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyVerdict"
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "403": { $ref: "#/components/responses/Refused" }
+        "413": { $ref: "#/components/responses/Refused" }
+        "499": { $ref: "#/components/responses/Refused" }
+        "503": { $ref: "#/components/responses/Refused" }
+  /snapshot:
+    post:
+      operationId: snapshot
+      summary: Analyse a tree and keep it
+      description: >
+        Analyse `root` and store the report in this server's own store, so later
+        questions are asked of it without analysing again. `ref` names it.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SnapshotRequest"
+      responses:
+        "200":
+          description: What was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SnapshotSaved"
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "403": { $ref: "#/components/responses/Refused" }
+        "500": { $ref: "#/components/responses/Refused" }
+        "503": { $ref: "#/components/responses/Refused" }
+  /query:
+    post:
+      operationId: query
+      summary: Ask a stored snapshot one question
+      description: >
+        Answered from the index beside a stored snapshot; no analysis runs,
+        except for `freshness`, which re-hashes the files the snapshot lists
+        under `root`. Every answer names its snapshot and says where it stops.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueryRequest"
+      responses:
+        "200":
+          description: The answer, shaped by `kind`.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Refused" }
+        "413": { $ref: "#/components/responses/Refused" }
+        "500": { $ref: "#/components/responses/Refused" }
+  /architecture:
+    post:
+      operationId: architecture
+      summary: Check a stored snapshot against a declared architecture
+      description: >
+        The declaration travels as text, in any language muundo reads. Each
+        forbidding rule is violated, not_excluded or held, with the edges that
+        prove it; each required one held, violated or not_excluded; `crossings`
+        lists every pair of elements the code connects. A violated rule is a
+        200. With `draw`, the answer also carries `diagram`.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchitectureRequest"
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchitectureVerdict"
+        "400":
+          description: "`invalid_request`, or `invalid_declaration`: the declaration cannot be read."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401": { $ref: "#/components/responses/Refused" }
+        "404": { $ref: "#/components/responses/Refused" }
+        "413": { $ref: "#/components/responses/Refused" }
+        "422":
+          description: "`not_drawable`: the declaration cannot be drawn in the language `draw` names."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503": { $ref: "#/components/responses/Refused" }
+components:
+  responses:
+    Refused:
+      description: Refused; `reason` says which refusal it is.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+          example: 0.1.0
+    InfoResponse:
+      type: object
+      required: [name, version, description, supported_languages]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        supported_languages:
+          type: array
+          items:
+            type: string
+    AnalyzeRequest:
+      type: object
+      required: [root]
+      additionalProperties: false
+      properties:
+        root:
+          type: string
+          description: Path to the codebase root, confined to the workspace base if set.
+        languages:
+          type: array
+          items:
+            type: string
+          description: Languages to include; empty (the default) means all supported.
+          default: []
+        include_call_graph:
+          type: boolean
+          default: true
+          description: Include the resolved call-edge list in the report.
+        include_doc_coverage:
+          type: boolean
+          default: true
+          description: Assess documentation coverage.
+    VerifyRequest:
+      type: object
+      required: [root, report]
+      additionalProperties: false
+      properties:
+        root:
+          type: string
+          description: The tree to check, confined to the workspace base.
+        report:
+          $ref: "#/components/schemas/AnalysisReport"
+    VerifyVerdict:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+          description: Whether the tree still matches the report.
+      additionalProperties: true
+    SnapshotRequest:
+      type: object
+      required: [root]
+      additionalProperties: false
+      properties:
+        root:
+          type: string
+        ref:
+          type: string
+          description: A name to point at this snapshot, e.g. `base` or `head`.
+        label:
+          type: string
+        revision:
+          type: string
+          description: The source revision. Context, never identity.
+    SnapshotSaved:
+      type: object
+      required: [id, reused, complete]
+      properties:
+        id:
+          type: string
+        reused:
+          type: boolean
+        ref:
+          type: string
+          nullable: true
+        complete:
+          type: boolean
+          description: Whether the analysis read the whole tree.
+    QueryRequest:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [search, entity, callers, callees, impact, file, files, summary, freshness]
+        words:
+          type: string
+          description: >
+            For `search`: the words a name would hold, e.g. `load go mod`. Every
+            declaration whose name holds them all is answered, not ranked.
+        name:
+          type: string
+          description: >
+            The declaration, for entity, callers, callees and impact (which
+            also takes a file path, to ask what a change to the file reaches): the qualified
+            name, `Class.method`, `Class::method` or a short name. Several
+            declarations answering to it are refused, 400 `entity_ambiguous`.
+        path:
+          type: string
+          description: >
+            The file, for `file`; for `files`, only the paths that start with
+            it, e.g. `src/api/`.
+        root:
+          type: string
+          description: The tree to check against, for `freshness` alone.
+        snapshot:
+          type: string
+          default: head
+        depth:
+          type: integer
+          minimum: 1
+          default: 1
+        max_items:
+          type: integer
+          minimum: 1
+        max_bytes:
+          type: integer
+          minimum: 1
+          description: >
+            The largest answer wanted, in bytes of its JSON. The most items per
+            list that fit are kept, the answer names that bound in
+            `fitted_to_bytes`, and an answer larger even with every list
+            emptied is refused with `answer_too_large`.
+        offset:
+          type: integer
+          minimum: 0
+          default: 0
+          description: >
+            How many items of each list to pass over: the `next_offset` a cut
+            list declared in `limits.truncated`, to read its next page.
+        top:
+          type: integer
+          minimum: 1
+          default: 10
+        excerpts:
+          type: boolean
+          default: false
+          description: >
+            Give each place the code there, read from the snapshot's own tree
+            beneath the server's workspace, from a file that still hashes as
+            the snapshot recorded.
+    ArchitectureRequest:
+      type: object
+      required: [declaration, format]
+      additionalProperties: false
+      properties:
+        declaration:
+          type: string
+          description: The declaration's text.
+        format:
+          type: string
+          enum: [toml, json, yaml, structurizr, plantuml, mermaid, markdown]
+        snapshot:
+          type: string
+          default: head
+        max_items:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 20
+        draw:
+          type: string
+          enum: [mermaid, plantuml, structurizr, markdown]
+    ArchitectureVerdict:
+      type: object
+      required: [verdict, declaration, report, rules, crossings, unruled, warnings]
+      properties:
+        verdict:
+          type: string
+          enum: [held, not_excluded, violated]
+          description: The worst verdict of any rule or requirement.
+        rules:
+          type: array
+          items:
+            type: object
+        requirements:
+          type: array
+          items:
+            type: object
+        declaration:
+          type: object
+          description: What was declared — its format, digest and size.
+        report:
+          type: object
+          description: What it was checked against — its snapshot id and whether it read the whole tree.
+        crossings:
+          type: array
+          items:
+            type: object
+        unruled:
+          type: array
+          items:
+            type: object
+        warnings:
+          type: array
+          items:
+            type: object
+        diagram:
+          type: string
+          description: Present when `draw` was asked.
+      additionalProperties: true
+    ErrorResponse:
+      type: object
+      required: [error, reason]
+      properties:
+        error:
+          type: string
+          description: A human sentence; may be reworded at any time. Never contains a filesystem path.
+        reason:
+          type: string
+          description: >
+            A stable machine code, never re-spelled once published (e.g.
+            invalid_api_key, invalid_request, root_outside_boundary,
+            capacity_unavailable). Every refusal carries one.
+    AnalysisReport:
+      type: object
+      description: >
+        The typed code graph. A large object — entities, dependencies, the call
+        graph, metrics, fragility, hotspots, risk and production scores. Its full
+        shape is versioned by `version` (the report schema version); SDKs return
+        it as parsed JSON rather than re-declaring every field. See the report
+        schema in the muundo documentation for the members.
+      required: [repository_name, version, entities]
+      properties:
+        repository_name:
+          type: string
+        version:
+          type: string
+          description: The report schema version.
+        entities:
+          type: array
+          items:
+            type: object
+      additionalProperties: true
