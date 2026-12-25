@@ -35,7 +35,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 tokio = { version = "1.49", features = ["full"] }
 rayon = "1"
-petgraph = "0.6"
+petgraph = "0.8"
 # The runtime and every grammar are pinned EXACTLY. `cargo package` writes these
 # requirements into muundo-core's published manifest, so a given muundo-core
 # builds the same grammars whatever the consumer's lock says: a grammar patch
