@@ -10,19 +10,21 @@ name: pypi-client
 # workflow identity, and its own trusted publisher on PyPI
 # (docs/contributing/RELEASING.md).
 #
-# It starts when release.yml has finished, and publishes only when that run
-# was a tag's and succeeded: a PyPI version can never be uploaded twice, so
-# the client must not go out alone from a release that failed its checks.
-# The `release` environment is approved once more. A manual run builds and
-# checks, and publishes only with `publish` ticked.
+# It is started by release.yml's last job (`chain`), with
+# `gh workflow run pypi-client.yml --ref <tag> -f publish=true`, once every
+# registry and the GitHub release have succeeded: a PyPI version can never be
+# uploaded twice, so the client must not go out alone from a release that
+# failed. It is dispatched on the tag, not triggered by `workflow_run`: that
+# would run on main, and the `release` environment accepts tags `v*` only.
+# Run by hand on a tag (Actions > pypi-client > Run workflow, tag selected)
+# with `publish` ticked it publishes the same way; from a branch it builds
+# and checks, and refuses to publish. The `release` environment is approved
+# once more, and PyPI's trusted publisher stays pypi-client.yml + `release`.
 on:
-  workflow_run:
-    workflows: [release]
-    types: [completed]
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish to PyPI (otherwise build and check only)"
+        description: "Publish to PyPI (only on a tag; otherwise build and check only)"
         type: boolean
         default: false
 
@@ -30,32 +32,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: pypi-client-${{ github.event.workflow_run.head_branch || github.ref }}
+  group: pypi-client-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   # The package is pure Python: built from the released commit's own sources,
   # and refused when its version is not the tag's.
   build:
-    # A finished release run is a tag's and green, or nothing happens.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Publishing needs a tag
+        if: inputs.publish && github.ref_type != 'tag'
+        run: 'echo "::error::publish is ticked but $GITHUB_REF is not a tag: the release environment accepts tags v* only"; exit 1'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: The tag names this version
-        if: github.event_name == 'workflow_run'
+        if: github.ref_type == 'tag'
         shell: bash
         env:
-          TAG: ${{ github.event.workflow_run.head_branch }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' sdks/python/pyproject.toml | head -1)
           [ "$TAG" = "v$version" ] || { echo "::error::tag $TAG is not v$version"; exit 1; }
@@ -69,7 +66,7 @@ jobs:
   # `release` environment, and no token is stored anywhere.
   publish:
     needs: build
-    if: github.event_name == 'workflow_run' || inputs.publish
+    if: inputs.publish
     environment: release
     runs-on: ubuntu-24.04
     permissions:
@@ -82,3 +79,6 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+          # A second dispatch for the same tag (a "re-run all jobs" of the
+          # release) finds the files on PyPI already: skipped, not an error.
+          skip-existing: true

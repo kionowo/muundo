@@ -4,8 +4,9 @@ A release is one tag. `git tag v0.1.0 && git push origin v0.1.0` runs
 `.github/workflows/release.yml`, which builds everything, checks that it
 installs and runs, and then publishes every package with the same version.
 The PyPI client, `muundo-client`, is published by its own workflow on the
-same tag, `.github/workflows/pypi-client.yml` (see below). Nothing is
-published by hand.
+same tag, `.github/workflows/pypi-client.yml`, and the Homebrew tap is
+updated by `homebrew.yml`: `release.yml` starts both, on the tag, once
+everything else succeeded (see below). Nothing is published by hand.
 
 ## Before the tag
 
@@ -149,12 +150,26 @@ or deprecated.
 | GitHub release | nothing: the workflow's own token |
 | Homebrew tap `kionowo/homebrew-muundo` | REPOSITORY secret `HOMEBREW_TAP_DEPLOY_KEY` (not a `release` environment secret: `homebrew.yml` runs outside that environment), the private half of a deploy key with write access on the tap only |
 
-**A release that is partly out.** `pypi-client.yml` and `homebrew.yml` start
-only when the whole `release.yml` run succeeded. If one publish job fails
-after others went out, rerun that job once its cause is fixed: its success
-ends the run green and starts both. A job that cannot be fixed in time is
-recovered by hand instead: *pypi-client* → *Run workflow* with `publish`
-ticked, *Update Homebrew tap* → *Run workflow* with the tag.
+**The chain.** The last job of `release.yml`, `chain`, runs on a tag push
+only, and only when every publish job and the GitHub release succeeded. With
+its own `GITHUB_TOKEN` (`actions: write`; a token may start
+`workflow_dispatch` runs) it dispatches, on the tag,
+`pypi-client.yml` (`publish=true`) and `homebrew.yml` (`tag=<the tag>`). They
+are dispatched, not triggered by `workflow_run`: such a run executes on
+`main`, and the `release` environment accepts deployments from tags `v*`
+only, so PyPI's trusted publisher (`pypi-client.yml` + environment
+`release`) would be refused. Run on the tag, the publish job is in tag
+context. The client still waits for its own approval of `release`.
+
+**A release that is partly out.** If one publish job fails after others went
+out, rerun that failed job (*Re-run failed jobs*, never *Re-run all jobs*,
+which would dispatch the client and the tap a second time) once its cause is
+fixed: when it succeeds,
+`chain` runs. A job that cannot be fixed in time is recovered by hand
+instead: *pypi-client* → *Run workflow*, **with the tag selected as the
+branch/tag** and `publish` ticked (from a branch it refuses to publish);
+*Update Homebrew tap* → *Run workflow* on the tag (the `tag` input defaults
+to it).
 
 ## Two PyPI projects, two workflows
 
@@ -166,11 +181,12 @@ itself from the released commit. Each project has its own *pending publisher* on
 <https://pypi.org/manage/account/publishing/>: owner `kionowo`, repository
 `muundo`, environment `release`, and the workflow file of that project. A
 reusable workflow cannot stand in: PyPI matches the top-level workflow file.
-`pypi-client.yml` starts when `release.yml` finishes, and goes on only when
-that run was a tag's and succeeded: a PyPI version is uploaded once, so the
+`pypi-client.yml` is dispatched on the tag by `release.yml`'s `chain` job
+after every publish job succeeded: a PyPI version is uploaded once, so the
 client never goes out alone from a release that failed. It then waits for
 its own approval of the `release` environment. It also runs by hand
-(*Run workflow*), building only unless `publish` is ticked.
+(*Run workflow* on the tag), building only unless `publish` is ticked, and it
+publishes only from a tag.
 
 ## Six new crates, one run
 
@@ -197,20 +213,20 @@ existing crates have a larger burst and a shorter wait.
 
 ## Homebrew
 
-`homebrew.yml` runs when a tag's `release.yml` run succeeds and renders the formula of
+`homebrew.yml` is dispatched on the tag by `release.yml`'s `chain` job and renders the formula of
 `kionowo/homebrew-muundo` (`scripts/release/render-formula.sh`: the version and
 the SHA-256s of the macOS and Linux archives, read from the `.sha256` files of
 the release) and pushes it over SSH. It needs the secret
 `HOMEBREW_TAP_DEPLOY_KEY`, a repository secret (not one of the `release`
 environment's, which this workflow does not enter): the private half of a
-deploy key with write access on the tap and nowhere else. It starts from the end of the `release.yml` run,
-not from the release itself: a release created with the workflow's own
-`GITHUB_TOKEN` starts no other workflow. *Update Homebrew tap* also runs by
-hand with a tag; a rerun changes nothing when the formula is already current.
-It runs only when the whole release run succeeded: if a later publish job
-fails after the archives are on the release, rerun that job (its success
-ends the run and starts this one) or run *Update Homebrew tap* by hand. A
-pre-release tag leaves the tap as it is.
+deploy key with write access on the tap and nowhere else. It is started by
+the `chain` job, not by the release itself: a release created with the
+workflow's own `GITHUB_TOKEN` starts no other workflow. *Update Homebrew tap*
+also runs by hand (on the tag, or with a `tag` input); a rerun changes
+nothing when the formula is already current. It runs only when the whole
+release run succeeded: if a later publish job fails after the archives are on
+the release, rerun that job (its success runs `chain`) or run *Update
+Homebrew tap* by hand. A pre-release tag leaves the tap as it is.
 
 ## After
 

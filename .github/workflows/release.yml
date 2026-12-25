@@ -7,6 +7,8 @@ name: release
 # release carrying the archives and their checksums. The PyPI client
 # (`muundo-client`) is published by its own workflow on the same tag,
 # pypi-client.yml: PyPI lets one workflow create one new project per run.
+# The last job here, `chain`, starts that workflow and homebrew.yml on the
+# tag once everything above has succeeded.
 #
 # A manual run (`workflow_dispatch`) builds and checks the same things and
 # publishes nothing unless `publish` is ticked. Run it before tagging.
@@ -418,8 +420,8 @@ jobs:
           user: kionowo
       # The package first, without its symbols: `dotnet nuget push` would push
       # the .snupkg beside it, and a refused symbols push must not fail a job
-      # whose package is already out (it would stop pypi-client and homebrew,
-      # which wait for a green release run).
+      # whose package is already out (it would keep `chain` from dispatching
+      # pypi-client and homebrew).
       - run: dotnet nuget push "sdk-dist/nuget/*.nupkg" --no-symbols --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
@@ -497,3 +499,32 @@ jobs:
           name: muundo ${{ needs.version.outputs.version }}
           body_path: notes.md
           files: release/*
+
+  # The two workflows that follow a release, started ON THE TAG once every
+  # registry and the GitHub release are done. They are dispatched, not
+  # triggered by `workflow_run`: a workflow_run run executes on the default
+  # branch, and the `release` environment accepts deployments from tags `v*`
+  # only, so PyPI's trusted publisher (pypi-client.yml + environment
+  # `release`) would be refused from main. A dispatch with `--ref <tag>` runs
+  # in the tag's context. GITHUB_TOKEN may start workflow_dispatch runs (the
+  # exception to "events from GITHUB_TOKEN start no workflows"), given
+  # `actions: write`. Default success semantics: one failed or skipped
+  # publish job and this one does not run; rerun the failed job and it does,
+  # or dispatch both by hand (docs/contributing/RELEASING.md).
+  chain:
+    needs: [version, publish-crates, publish-pypi, publish-npm, publish-nuget, publish-maven, publish-go, github-release]
+    if: needs.version.outputs.publish == 'true' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # One step each: a refused dispatch of the first must not cost the second.
+      - name: PyPI client, on the tag
+        run: gh workflow run pypi-client.yml --ref "$GITHUB_REF_NAME" -f publish=true
+      - name: Homebrew tap, on the tag
+        if: success() || failure()
+        run: gh workflow run homebrew.yml --ref "$GITHUB_REF_NAME" -f tag="$GITHUB_REF_NAME"

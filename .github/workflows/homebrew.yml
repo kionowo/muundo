@@ -1,6 +1,6 @@
 name: Update Homebrew tap
 
-# When a release is published (not while it is a draft), render the formula in
+# Dispatched by release.yml's `chain` job on a released tag, render the formula in
 # kionowo/homebrew-muundo for that version, with the SHA-256s of the macOS and
 # Linux archives, and push it. The tap's own CI then installs it on macOS.
 #
@@ -9,22 +9,20 @@ name: Update Homebrew tap
 # GITHUB_TOKEN cannot push to another repository, and a personal token
 # would let this workflow write wherever its owner can.
 #
-# It starts when release.yml has finished, and goes on only when that run was
-# a tag's and succeeded: the release it created with its own GITHUB_TOKEN
-# would not start a `release: published` workflow, but the end of the run
-# does start this one. By hand (Actions > Update Homebrew tap > Run workflow)
-# it takes a tag. It is safe to run again: an unchanged formula is not
-# committed twice.
+# It is started by release.yml's last job (`chain`), with
+# `gh workflow run homebrew.yml --ref <tag> -f tag=<tag>`, once every registry
+# and the GitHub release have succeeded. It is dispatched, not triggered by
+# `workflow_run`, so that every post-release workflow runs on the tag like
+# pypi-client.yml does (the release it created with its own GITHUB_TOKEN would
+# not start a `release: published` workflow). By hand (Actions > Update
+# Homebrew tap > Run workflow) it takes a tag, and defaults to the tag it is
+# run on. It is safe to run again: an unchanged formula is not committed twice.
 on:
-  workflow_run:
-    workflows: [release]
-    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to put in the formula (e.g. v0.1.0)
-        required: true
-
+        description: Release tag to put in the formula (default - the tag this run is on, e.g. v0.1.0)
+        required: false
 permissions:
   contents: read
 
@@ -34,21 +32,17 @@ concurrency:
 
 jobs:
   bump:
-    if: >-
-      github.repository == 'kionowo/muundo' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        startsWith(github.event.workflow_run.head_branch, 'v')))
+    if: github.repository == 'kionowo/muundo'
     runs-on: ubuntu-24.04
     env:
-      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       # A pre-release (v0.2.0-rc.1) is not put in the formula: the tap follows
       # releases only. Anything else that is not a version is refused.
       - name: Check the tag
         id: tag
         run: |
+          [ -n "$TAG" ] || { echo "::error::no tag: give one, or run this on a tag"; exit 1; }
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
