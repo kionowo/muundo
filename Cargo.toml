@@ -70,7 +70,7 @@ pyo3 = { version = "0.29", features = ["extension-module", "serde"] }
 clap = { version = "4.5", features = ["derive"] }
 axum = "0.8"
 tower = { version = "0.5", features = ["limit", "load-shed", "timeout", "util"] }
-tower-http = { version = "0.6", features = ["trace", "cors", "catch-panic"] }
+tower-http = { version = "0.7", features = ["trace", "cors", "catch-panic"] }
 futures-util = "0.3"
 # Driven directly (not through `axum::serve`) so the HTTP/1 header-read timeout
 # can be set: without it a slow client that opens a connection and never
