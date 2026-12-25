@@ -142,12 +142,19 @@ or deprecated.
 | crates.io | secret `CARGO_REGISTRY_TOKEN`, a token scoped to publishing |
 | PyPI `muundo` | no secret: a *trusted publisher* on the project naming this repository, the workflow `release.yml` and the environment `release` |
 | PyPI `muundo-client` | no secret: a *trusted publisher* on the project naming this repository, the workflow `pypi-client.yml` and the environment `release` |
-| npm `@muundo/client` | the npm organisation `muundo`, and secret `NPM_TOKEN` (an automation token) |
+| npm `@muundo/client` | the npm organisation `muundo`, and secret `NPM_TOKEN`: a granular token with read and write on the scope `@muundo`, allowed to publish without a one-time code, valid 90 days at most (renew it before a release) |
 | NuGet `Muundo.Client` | no secret: a *trusted publishing* policy on nuget.org (owner Kionowo) naming this repository, the workflow `release.yml` and the environment `release`, for `Muundo.Client`; the job trades its OIDC token for a key that lives about an hour (`NuGet/login`, user `kionowo`) |
 | Maven Central `dev.muundo` | the namespace `dev.muundo` verified on central.sonatype.com (a DNS TXT record on `muundo.dev`); secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (a Central user token), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (its public key on a keyserver) |
 | Go | nothing: the workflow pushes the tag `sdks/go/vX.Y.Z` and asks the module proxy for it |
 | GitHub release | nothing: the workflow's own token |
 | Homebrew tap `kionowo/homebrew-muundo` | REPOSITORY secret `HOMEBREW_TAP_DEPLOY_KEY` (not a `release` environment secret: `homebrew.yml` runs outside that environment), the private half of a deploy key with write access on the tap only |
+
+**A release that is partly out.** `pypi-client.yml` and `homebrew.yml` start
+only when the whole `release.yml` run succeeded. If one publish job fails
+after others went out, rerun that job once its cause is fixed: its success
+ends the run green and starts both. A job that cannot be fixed in time is
+recovered by hand instead: *pypi-client* → *Run workflow* with `publish`
+ticked, *Update Homebrew tap* → *Run workflow* with the tag.
 
 ## Two PyPI projects, two workflows
 

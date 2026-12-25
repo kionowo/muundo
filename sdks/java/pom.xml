@@ -137,6 +137,9 @@
               <publishingServerId>central</publishingServerId>
               <autoPublish>true</autoPublish>
               <waitUntil>published</waitUntil>
+              <!-- Central can take longer than the default 30 minutes to publish;
+                   a timeout would turn the job red with the artifact already out. -->
+              <waitMaxTime>3600</waitMaxTime>
             </configuration>
           </plugin>
         </plugins>

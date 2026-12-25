@@ -378,6 +378,7 @@ jobs:
     environment: release
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -415,7 +416,16 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: kionowo
-      - run: dotnet nuget push "sdk-dist/nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+      # The package first, without its symbols: `dotnet nuget push` would push
+      # the .snupkg beside it, and a refused symbols push must not fail a job
+      # whose package is already out (it would stop pypi-client and homebrew,
+      # which wait for a green release run).
+      - run: dotnet nuget push "sdk-dist/nuget/*.nupkg" --no-symbols --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+      - name: Symbols (best effort)
+        continue-on-error: true
+        run: dotnet nuget push "sdk-dist/nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
 
