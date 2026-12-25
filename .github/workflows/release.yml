@@ -390,11 +390,18 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+  # Trusted publishing: nuget.org knows this repository, this workflow and the
+  # `release` environment (a policy owned by Kionowo, for Muundo.Client), and
+  # trades the job's OIDC token for an API key that lives about an hour. No
+  # NuGet key is stored anywhere.
   publish-nuget:
     needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]
     if: needs.version.outputs.publish == 'true'
     environment: release
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -403,9 +410,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "8.0.x"
+      - name: Short-lived NuGet key
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: kionowo
       - run: dotnet nuget push "sdk-dist/nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
 
   publish-maven:
     needs: [version, binaries, reproducible, wheels, sdist, crates, sdks]

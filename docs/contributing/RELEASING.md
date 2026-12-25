@@ -143,7 +143,7 @@ or deprecated.
 | PyPI `muundo` | no secret: a *trusted publisher* on the project naming this repository, the workflow `release.yml` and the environment `release` |
 | PyPI `muundo-client` | no secret: a *trusted publisher* on the project naming this repository, the workflow `pypi-client.yml` and the environment `release` |
 | npm `@muundo/client` | the npm organisation `muundo`, and secret `NPM_TOKEN` (an automation token) |
-| NuGet `Muundo.Client` | secret `NUGET_API_KEY`, scoped to that package id |
+| NuGet `Muundo.Client` | no secret: a *trusted publishing* policy on nuget.org (owner Kionowo) naming this repository, the workflow `release.yml` and the environment `release`, for `Muundo.Client`; the job trades its OIDC token for a key that lives about an hour (`NuGet/login`, user `kionowo`) |
 | Maven Central `dev.muundo` | the namespace `dev.muundo` verified on central.sonatype.com (a DNS TXT record on `muundo.dev`); secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (a Central user token), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (its public key on a keyserver) |
 | Go | nothing: the workflow pushes the tag `sdks/go/vX.Y.Z` and asks the module proxy for it |
 | GitHub release | nothing: the workflow's own token |
