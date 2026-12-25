@@ -148,7 +148,11 @@ export class MuundoClient {
   private readonly timeoutMs: number;
 
   constructor(baseUrl: string, options: ClientOptions = {}) {
-    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    // Trailing slashes are cut one at a time: `/\/+$/` backtracks
+    // quadratically on a long run of slashes not at the end.
+    let end = baseUrl.length;
+    while (end > 0 && baseUrl[end - 1] === "/") end--;
+    this.baseUrl = baseUrl.slice(0, end);
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? 60000;
   }
