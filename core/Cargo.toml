@@ -96,7 +96,7 @@ harness = false
 # a HANDLE actually resolves to. std has no equivalent, and re-resolving the
 # name instead is what leaves a race.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 # The workspace's lints reach a member ONLY through this block. Without it
 # `unsafe_code = "warn"` and the clippy set are declared and never applied —
