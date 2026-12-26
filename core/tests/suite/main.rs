@@ -174,4 +174,5 @@ mod the_type_the_source_writes;
 mod typescript_reads_the_types_it_writes;
 mod typescript_reads_what_the_checker_names;
 mod what_each_language_gives;
+mod workspace_exports_resolve;
 mod workspace_lints;

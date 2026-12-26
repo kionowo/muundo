@@ -703,6 +703,8 @@ pub struct ImportResolver<'a> {
     /// that misses: the suffix rule compared against it once per candidate,
     /// and joined and converted it every time.
     native_strings: std::cell::OnceCell<Vec<String>>,
+    /// Package names declared by the root workspace; `None` means ambiguous.
+    workspace_packages: std::cell::OnceCell<HashMap<String, Option<PathBuf>>>,
     /// The Go files of each package directory, tests left out, in path order:
     /// built once, on the first Go import asked about.
     go_packages: std::cell::OnceCell<HashMap<PathBuf, Vec<usize>>>,
@@ -1010,6 +1012,7 @@ impl<'a> ImportResolver<'a> {
             anchor,
             lookups: std::cell::RefCell::new(HashMap::new()),
             native_strings: std::cell::OnceCell::new(),
+            workspace_packages: std::cell::OnceCell::new(),
             go_packages: std::cell::OnceCell::new(),
         }
     }
@@ -1351,7 +1354,7 @@ impl<'a> ImportResolver<'a> {
             // Python writes an explicit relative import as a leading dot.
             Some(Language::Python) => target.starts_with('.'),
             Some(Language::TypeScript | Language::Tsx | Language::JavaScript) => {
-                self.claimed_by_ts_config(target, source_file)
+                self.claimed_by_ts_source(target, source_file)
             }
             Some(
                 language @ (Language::Java | Language::Kotlin | Language::CSharp | Language::Php),
@@ -1359,6 +1362,11 @@ impl<'a> ImportResolver<'a> {
             Some(Language::Go) => self.go_package_dir(target, source_file).is_some(),
             _ => false,
         }
+    }
+
+    /// Whether a TS import is claimed by an alias or a named workspace package.
+    fn claimed_by_ts_source(&self, target: &str, source_file: &str) -> bool {
+        self.claimed_by_ts_config(target, source_file) || self.workspace_package(target).is_some()
     }
 
     /// A package of this tree, or for PHP a class a prefix of the governing
@@ -1588,6 +1596,12 @@ impl<'a> ImportResolver<'a> {
             return Some(idx);
         }
 
+        // A root workspace explicitly names its packages and their exports.
+        // This is distinct from a coincidence of file basenames in the tree.
+        if let Some(idx) = self.resolve_workspace_package(target) {
+            return Some(idx);
+        }
+
         // 4. Otherwise it is an EXTERNAL package (`react`, `react/jsx-runtime`,
         // `lodash/fp`, `@scope/pkg/sub`, …), which cannot be resolved
         // statically — muundo does not read node_modules.
@@ -1602,6 +1616,181 @@ impl<'a> ImportResolver<'a> {
         // mechanisms TypeScript itself uses (`paths` / explicit `baseUrl`)
         // above — matching what `tsc` resolves, not a coincidence of basenames.
         None
+    }
+
+    /// The package named by a bare import, including a scoped package name.
+    fn workspace_package(&self, target: &str) -> Option<(PathBuf, String)> {
+        let package = if target.starts_with('@') {
+            let mut parts = target.split('/');
+            format!("{}/{}", parts.next()?, parts.next()?)
+        } else {
+            target.split('/').next()?.to_string()
+        };
+        let subpath = target.strip_prefix(&package)?;
+        if !subpath.is_empty() && !subpath.starts_with('/') {
+            return None;
+        }
+        let dirs = self
+            .workspace_packages
+            .get_or_init(|| self.read_workspace_packages());
+        dirs.get(&package)?
+            .as_ref()
+            .map(|dir| (dir.clone(), subpath.to_string()))
+    }
+
+    /// Read only packages covered by the root manifest's `workspaces` globs.
+    /// Candidate directories come from analysed files, not from node_modules.
+    fn read_workspace_packages(&self) -> HashMap<String, Option<PathBuf>> {
+        let mut packages = HashMap::new();
+        let root_manifest = self.anchor.join("package.json");
+        let ConfigProbe::Found(root_manifest) =
+            TsConfig::probe_config(&root_manifest, &self.containment_root, self.ctx)
+        else {
+            return packages;
+        };
+        let Some(root) = self.config_json(&root_manifest) else {
+            return packages;
+        };
+        let Some(globs) = Self::workspace_globs(&root) else {
+            return packages;
+        };
+        for dir in self.workspace_directories(&globs) {
+            let manifest_path = dir.join("package.json");
+            let ConfigProbe::Found(manifest_path) =
+                TsConfig::probe_config(&manifest_path, &self.containment_root, self.ctx)
+            else {
+                continue;
+            };
+            let Some(manifest) = self.config_json(&manifest_path) else {
+                continue;
+            };
+            let Some(name) = manifest.get("name").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            match packages.entry(name.to_string()) {
+                std::collections::hash_map::Entry::Vacant(slot) => {
+                    slot.insert(Some(dir));
+                }
+                std::collections::hash_map::Entry::Occupied(mut slot) => {
+                    slot.insert(None);
+                }
+            }
+        }
+        packages
+    }
+
+    /// Compile the workspace patterns declared by a root package manifest.
+    fn workspace_globs(root: &serde_json::Value) -> Option<globset::GlobSet> {
+        let workspaces = root.get("workspaces").and_then(|w| {
+            w.as_array()
+                .or_else(|| w.get("packages").and_then(|p| p.as_array()))
+        });
+        let workspaces = workspaces?;
+        let mut globs = globset::GlobSetBuilder::new();
+        for pattern in workspaces.iter().filter_map(|v| v.as_str()) {
+            if pattern.starts_with('!')
+                || Path::new(pattern).is_absolute()
+                || pattern.contains("..")
+            {
+                continue;
+            }
+            if let Ok(glob) = globset::GlobBuilder::new(pattern.trim_end_matches('/'))
+                .literal_separator(true)
+                .build()
+            {
+                globs.add(glob);
+            }
+        }
+        globs.build().ok()
+    }
+
+    /// Locate workspace directories using the analysed file list as the bound.
+    fn workspace_directories(&self, globs: &globset::GlobSet) -> HashSet<PathBuf> {
+        let mut dirs = HashSet::new();
+        for file in self.file_paths {
+            let native = self.native(file);
+            for dir in native.ancestors().skip(1) {
+                let Ok(relative) = dir.strip_prefix(&self.anchor) else {
+                    break;
+                };
+                if relative.as_os_str().is_empty() {
+                    break;
+                }
+                if globs.is_match(relative.to_string_lossy().replace('\\', "/")) {
+                    dirs.insert(dir.to_path_buf());
+                }
+            }
+        }
+        dirs
+    }
+
+    /// Resolve a named workspace package through its own export map.
+    fn resolve_workspace_package(&self, target: &str) -> Option<usize> {
+        let (dir, subpath) = self.workspace_package(target)?;
+        let manifest_path = dir.join("package.json");
+        let ConfigProbe::Found(manifest_path) =
+            TsConfig::probe_config(&manifest_path, &self.containment_root, self.ctx)
+        else {
+            return None;
+        };
+        let manifest = self.config_json(&manifest_path)?;
+        let key = if subpath.is_empty() {
+            ".".to_string()
+        } else {
+            format!(".{subpath}")
+        };
+        let Some(exports) = manifest.get("exports") else {
+            return (key == ".").then(|| self.the_package_main(&dir)).flatten();
+        };
+        let path = Self::workspace_export_path(exports, &key)?;
+        let candidate = normalize(&dir.join(path));
+        if !candidate.starts_with(&dir) {
+            return None;
+        }
+        self.resolve_ts_fs_candidate(&candidate)
+    }
+
+    /// Select a declared package export, including a single captured `*`.
+    fn workspace_export_path(exports: &serde_json::Value, key: &str) -> Option<String> {
+        let direct = if key == "." {
+            exports.get(".").or(Some(exports))
+        } else {
+            exports.get(&key)
+        };
+        let (export, wildcard) = match direct {
+            Some(export) => (export, None),
+            None => {
+                let (_, export, wildcard) = exports
+                    .as_object()?
+                    .iter()
+                    .filter_map(|(pattern, value)| {
+                        let captured = match_alias(pattern, &key)?;
+                        pattern.contains('*').then_some((pattern, value, captured))
+                    })
+                    .max_by_key(|(pattern, _, _)| pattern.len())?;
+                (export, Some(wildcard))
+            }
+        };
+        let mut value = export;
+        for _ in 0..8 {
+            if value.is_string() {
+                break;
+            }
+            value = value
+                .get("import")
+                .or_else(|| value.get("default"))
+                .or_else(|| value.get("require"))
+                .or_else(|| value.get("types"))?;
+        }
+        let path = value.as_str()?;
+        if !path.starts_with("./") {
+            return None;
+        }
+        let path = match wildcard {
+            Some(captured) => path.replace('*', &captured),
+            None => path.to_string(),
+        };
+        Some(path)
     }
 
     /// The same path with `.<ext>` added, for each extension in turn, until
