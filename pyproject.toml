@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "muundo"
 # Tracks the workspace crate version.
-version = "0.1.0"
+version = "0.1.1"
 description = "A typed code graph, computed rather than described: entities, call edges and metrics over fourteen languages (Python bindings)"
 # Built on the stable ABI from 3.10 (`abi3-py310` in python/Cargo.toml):
 # the release workflow imports the one wheel under 3.10 and the newest

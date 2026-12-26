@@ -7,11 +7,11 @@ the JDK's `java.net.http` and Jackson for JSON. Java 11 or later.
 <dependency>
   <groupId>dev.muundo</groupId>
   <artifactId>muundo-client</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 </dependency>
 ```
 
-Gradle: `implementation("dev.muundo:muundo-client:0.1.0")`.
+Gradle: `implementation("dev.muundo:muundo-client:0.1.1")`.
 
 ```java
 import com.fasterxml.jackson.databind.JsonNode;

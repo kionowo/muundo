@@ -5,6 +5,14 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
+## 0.1.1 — 2026-12-26
+
+TypeScript imports through workspace package exports now resolve to source files
+across packages in a monorepo. Calls through these imports can be attributed
+to their in-tree targets instead of being reported as outside or unresolved.
+Exports with exact paths, wildcard subpaths and conditional targets are supported.
+Unexported subpaths remain unresolved.
+
 ## 0.1.0 — 2026-12-24
 
 The first public release.
