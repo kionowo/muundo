@@ -76,6 +76,21 @@
 //!     have distinguished them;
 //!   * the FRAGILITY plan retains no MORE than the full plan (it extracts
 //!     strictly less), catching a regression that inverts the plan gating.
+//!   * the FULL plan through an EMPTY parse cache (a fresh directory, in its own
+//!     child, on the larger workload) peaks no more than
+//!     `MUUNDO_BENCH_EMPTY_CACHE_MAX_PCT` percent (default 15) above the same
+//!     workload with the parse cache off — a **failing** threshold. The first
+//!     analysis of a tree keeps the answer of every call for the next one; if
+//!     each answer is held whole until the end, that costs memory in proportion
+//!     to the number of calls (on a 3 000-file Rust tree, 4.4 GiB against 1.9 GiB
+//!     with no cache). Written as they are worked out — encoded at once, strings
+//!     and reads kept once, the encoding put in a file beside the store when it
+//!     grows — the cost is the distinct strings and reads only. On this
+//!     workload (4 000 files, ~80 000 kept answers) the same build measures
+//!     +4 to +5% — the cache's own tables — and the build that held the answers
+//!     whole measured +41%; 15% separates the two with room for allocator noise
+//!     on either side. This compares two peaks of one build, so the fixed
+//!     overhead cancels and no second size is needed.
 //!
 //! Set `MUUNDO_BENCH_NO_THRESHOLD=1` to print without failing (local tuning).
 //!
@@ -91,7 +106,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use muundo_core::{
-    analyze, include_reachability_expansions, include_reachability_queries,
+    include_reachability_expansions, include_reachability_queries,
     retained_perfile_dependency_entries, AnalysisPlan, AnalyzeOptions, BodyFeatures, Entity,
     EntityKind, EntryPointKind, Visibility,
 };
@@ -745,13 +760,28 @@ fn run_child(plan_name: &str) {
         max_file_count: usize::MAX,
         ..AnalyzeOptions::default()
     };
+    // The empty-cache scenario: the answers every call gets are kept for the
+    // next analysis as they are worked out, in a cache directory nothing was
+    // ever written to.
+    let cache = (plan_name == EMPTY_CACHE_CHILD).then(|| {
+        let dir = std::env::var("MUUNDO_BENCH_CACHE_DIR").expect("MUUNDO_BENCH_CACHE_DIR");
+        muundo_core::ParseCache::open(dir).expect("open the empty parse cache")
+    });
     let before = peak_rss_kib();
     let t_child = Instant::now();
     let (entities, call_edges, deps) = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..concurrency)
             .map(|_| {
                 let opts = options.clone();
-                scope.spawn(move || analyze(&opts).expect("analyze bench workspace"))
+                let cache = cache.as_ref();
+                scope.spawn(move || {
+                    muundo_core::analyze_with_parse_cache(
+                        &opts,
+                        &muundo_core::CancellationToken::new(),
+                        cache,
+                    )
+                    .expect("analyze bench workspace")
+                })
             })
             .collect();
         let reports: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
@@ -796,12 +826,37 @@ fn parse_child_delta(stdout: &str) -> Option<i64> {
     })
 }
 
+/// The child that analyses through a parse cache nothing was ever written to.
+const EMPTY_CACHE_CHILD: &str = "full-empty-cache";
+
 fn spawn_plan_child(exe: &std::path::Path, plan: &str, root: &PathBuf) -> Option<i64> {
-    let out = std::process::Command::new(exe)
+    spawn_child(exe, plan, root, None)
+}
+
+/// The FULL plan through an EMPTY parse cache: a fresh directory, removed once
+/// the child is done.
+fn spawn_empty_cache_child(exe: &std::path::Path, root: &PathBuf) -> Option<i64> {
+    let dir = std::env::temp_dir().join(format!("muundo-bench-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let delta = spawn_child(exe, EMPTY_CACHE_CHILD, root, Some(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+    delta
+}
+
+fn spawn_child(
+    exe: &std::path::Path,
+    plan: &str,
+    root: &PathBuf,
+    cache_dir: Option<&std::path::Path>,
+) -> Option<i64> {
+    let mut command = std::process::Command::new(exe);
+    command
         .env("MUUNDO_BENCH_CHILD", plan)
-        .env("MUUNDO_BENCH_ROOT", root)
-        .output()
-        .expect("spawn bench child");
+        .env("MUUNDO_BENCH_ROOT", root);
+    if let Some(dir) = cache_dir {
+        command.env("MUUNDO_BENCH_CACHE_DIR", dir);
+    }
+    let out = command.output().expect("spawn bench child");
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
         eprintln!(
@@ -1068,6 +1123,7 @@ fn main() {
     let full_small = spawn_plan_child(&exe, "full", &root_small);
     let full_large = spawn_plan_child(&exe, "full", &root_large);
     let frag_small = spawn_plan_child(&exe, "fragility", &root_small);
+    let empty_cache_large = spawn_empty_cache_child(&exe, &root_large);
     let elapsed = t0.elapsed();
 
     let mut out = String::new();
@@ -1080,7 +1136,7 @@ fn main() {
         n_files * 2,
         bytes_large / 1024,
     );
-    let _ = writeln!(out, "three isolated child analyses wall time: {elapsed:?}");
+    let _ = writeln!(out, "four isolated child analyses wall time: {elapsed:?}");
 
     let avg = |delta_kib: Option<i64>, bytes: usize| -> Option<f64> {
         match delta_kib {
@@ -1132,6 +1188,22 @@ fn main() {
         }
         _ => {
             let _ = writeln!(out, "FRAGILITY peak RSS: unavailable (non-Linux)");
+        }
+    }
+    match (full_large, empty_cache_large) {
+        (Some(none), Some(empty)) if none >= 0 && empty >= 0 => {
+            let _ = writeln!(
+                out,
+                "EMPTY CACHE large={} MiB vs no cache {} MiB: {:+} MiB ({:+.1}%)  <- the \
+                 thresholded comparison",
+                empty / 1024,
+                none / 1024,
+                (empty - none) / 1024,
+                (empty as f64 / none.max(1) as f64 - 1.0) * 100.0,
+            );
+        }
+        _ => {
+            let _ = writeln!(out, "EMPTY CACHE peak RSS: unavailable (non-Linux)");
         }
     }
     print!("{out}");
@@ -1197,6 +1269,25 @@ fn main() {
                  the fragility plan must retain no more than full.",
                 f / 1024,
                 u / 1024,
+            );
+            failed = true;
+        }
+    }
+    // Filling an EMPTY call-answer cache must not cost much more than not
+    // keeping answers at all: each answer is encoded as it is worked out, not
+    // held whole until the end.
+    let max_empty_cache_pct = env_u64("MUUNDO_BENCH_EMPTY_CACHE_MAX_PCT", 15);
+    if let (Some(none), Some(empty)) = (full_large, empty_cache_large) {
+        let allowed = none as f64 * (1.0 + max_empty_cache_pct as f64 / 100.0);
+        if none > 0 && empty >= 0 && empty as f64 > allowed {
+            eprintln!(
+                "REGRESSION: the full plan through an EMPTY parse cache peaked {} MiB above the \
+                 baseline, {} MiB with no cache: {:+.1}%, over the {max_empty_cache_pct}% ceiling. \
+                 The answers kept for the next analysis are held whole until the end instead of \
+                 being written as they are worked out.",
+                empty / 1024,
+                none / 1024,
+                (empty as f64 / none as f64 - 1.0) * 100.0,
             );
             failed = true;
         }

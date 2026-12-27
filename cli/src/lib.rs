@@ -17,6 +17,7 @@ use muundo_core::languages::LanguageModule;
 
 mod bounded;
 mod install;
+mod memory_guard;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -86,7 +87,9 @@ fn parse_cache() -> Option<&'static muundo_core::ParseCache> {
 
 /// Run one analysis, through the parse cache when there is one.
 fn analyze_with_cache(options: &AnalyzeOptions) -> muundo_core::error::Result<AnalysisReport> {
-    let Some(cache) = parse_cache() else {
+    let cache = parse_cache();
+    memory_guard::warn_when_short(options, cache.is_some());
+    let Some(cache) = cache else {
         return analyze(options);
     };
     let report = muundo_core::analyze_with_parse_cache(

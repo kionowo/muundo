@@ -2778,6 +2778,15 @@ route that can be made to hurt. Its guards are configurable and default to:
 `muundo` reads the same three, and `MUUNDO_MAX_CALL_TEXT_BYTES`, with the same
 defaults; a value that is not a positive number is refused (exit `2`).
 
+**`muundo` warns before it runs short of memory.** Before an analysis it adds up
+the source it would read and multiplies by `MUUNDO_RSS_AMPLIFICATION`. On Linux,
+when that is more than what is available — the system's `MemAvailable`, or what
+is left under a cgroup v2 memory limit, whichever is less — it prints one line
+to stderr with the estimate, what is available, and the ways out
+(`--no-parse-cache`, a narrower `--languages` or `--root`, more memory). It
+never refuses to run: the factor is a ceiling measured on dense code, and real
+trees need a third to a half of it. Elsewhere it says nothing.
+
 **One request's cap and the server's memory are two different limits.**
 `MUUNDO_MAX_TOTAL_BYTES` caps the source one request may read.
 `MUUNDO_MAX_SERVER_BYTES` is shared by every analysis running at once, and each
