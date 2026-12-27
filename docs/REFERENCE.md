@@ -1710,6 +1710,15 @@ answers about 26 MB, and a kept report (below) about 28 MB. Entries nobody reuse
 builds unused for 7, are removed once a day. `--no-parse-cache` turns it off
 for one command; `-v` logs how many files were read back and how many parsed.
 
+**Filling an empty cache costs little memory.** The answers of an analysis are
+written as they are worked out, each call's answer encoded at once with its
+strings and reads kept once, and a store that grows past 32 MiB is put in a
+temporary file beside the final one (`.<pid>.<n>.entries`), then closed and
+renamed into place. The first analysis of a tree therefore peaks about 15 %
+above one that keeps nothing (2.2 GiB against 1.9 GiB on 3 043 Rust files), where
+it used to peak more than twice as high. Nothing about the answers read
+back changes, and neither does the layout of the store.
+
 The library leaves it off: `analyze` parses every file, and
 `analyze_with_parse_cache` takes a `ParseCache` explicitly. The Python
 binding, the HTTP server and the MCP server go through it by default, opened

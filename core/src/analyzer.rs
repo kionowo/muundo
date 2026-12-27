@@ -3307,7 +3307,13 @@ fn the_last_rules_kept(
         more: more.clone(),
         ..Outcome::default()
     };
-    memo.kept.add_fresh(Step::LastRules, input, outcome, reads);
+    memo.kept.add_fresh(
+        Step::LastRules,
+        input,
+        outcome,
+        reads,
+        memo.earlier.as_ref(),
+    );
     (edge, more)
 }
 
@@ -8570,9 +8576,9 @@ impl<'s, 'c> Memo<'s, 'c> {
                 earlier.check_all(check);
                 earlier
             }),
+            kept: store.kept(),
             store,
             check,
-            kept: crate::call_store::Kept::default(),
         }
     }
 
@@ -8586,7 +8592,7 @@ impl<'s, 'c> Memo<'s, 'c> {
     ) -> Option<crate::call_store::Outcome> {
         let earlier = self.earlier.as_mut()?;
         let at = earlier.take(step, input, self.check, row_holds)?;
-        self.kept.add_earlier(step, input, at);
+        self.kept.add_earlier(step, input, at, earlier);
         Some(earlier.outcome(at))
     }
 
@@ -8695,8 +8701,9 @@ fn resolve_each_edge_kept(
                     edge: Some(answer.clone()),
                     ..Outcome::default()
                 };
+                let reads = crate::reads::close();
                 memo.kept
-                    .add_fresh(Step::EachCall, input, outcome, crate::reads::close());
+                    .add_fresh(Step::EachCall, input, outcome, reads, memo.earlier.as_ref());
                 answer
             }
         };
@@ -8976,8 +8983,13 @@ impl<'p, 'a> FirstPass<'p, 'a> {
             outcome.sites.push((target.clone(), digest));
         }
         let found = outcome.edge.clone();
-        memo.kept
-            .add_fresh(Step::FirstChainPass, input, outcome, reads);
+        memo.kept.add_fresh(
+            Step::FirstChainPass,
+            input,
+            outcome,
+            reads,
+            memo.earlier.as_ref(),
+        );
         (found, seen)
     }
 }

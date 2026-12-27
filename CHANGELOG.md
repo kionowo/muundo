@@ -5,6 +5,14 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
+## Unreleased
+
+The first analysis of a tree no longer holds every call's answer until the end
+to keep it for the next one: the answers are written as they are worked out, and
+a large store is put in a file beside the final one. On the 3 043 Rust files of
+one package this takes the peak from 4.5 GiB to 2.2 GiB, against 1.9 GiB with
+`--no-parse-cache`.
+
 ## 0.1.1 — 2026-12-26
 
 TypeScript imports through workspace package exports now resolve to source files

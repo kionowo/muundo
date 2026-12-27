@@ -33,7 +33,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::models::{CallEdge, CallResolution, Placement};
 use crate::reads::{Check, Question, Read};
@@ -96,28 +96,34 @@ impl CallStore {
         read.filter(|earlier| earlier.context == self.context)
     }
 
+    /// The answers of an analysis of this tree, as they come: the entries
+    /// are put in a file beside the store once they are many.
+    pub(crate) fn kept(&self) -> Kept {
+        self.path
+            .parent()
+            .map_or_else(Kept::default, |dir| Kept::spilling_into(dir.to_owned()))
+    }
+
     /// Keep `kept`, replacing what was there, unless it is what was there —
     /// on another thread, so the analysis goes on meanwhile. A store that
     /// cannot be written is not a reason to fail an analysis.
-    pub(crate) fn keep(self, kept: Kept, earlier: Option<Earlier>) -> Pending<()> {
+    pub(crate) fn keep(self, mut kept: Kept, earlier: Option<Earlier>) -> Pending<()> {
         Pending::start(move || {
-            let Some(bytes) = kept.bytes(earlier.as_ref(), self.context) else {
+            if kept.unchanged(earlier.as_ref().map(|old| old.entries.len())) {
                 return;
-            };
+            }
+            kept.encode_deferred(earlier.as_ref());
+            drop(earlier);
             let Some(parent) = self.path.parent() else {
                 return;
             };
             if std::fs::create_dir_all(parent).is_err() {
                 return;
             }
-            let temporary = parent.join(format!(
-                ".{}.{}.tmp",
-                std::process::id(),
-                blake3::hash(&bytes).to_hex()
-            ));
-            if std::fs::write(&temporary, &bytes).is_ok()
-                && std::fs::rename(&temporary, &self.path).is_err()
-            {
+            let temporary = temporary_name(parent, "tmp");
+            let written = std::fs::File::create(&temporary)
+                .and_then(|mut file| kept.write_into(self.context, &mut file));
+            if written.is_err() || std::fs::rename(&temporary, &self.path).is_err() {
                 let _ = std::fs::remove_file(&temporary);
             }
         })
@@ -506,8 +512,8 @@ impl<'b> In<'b> {
 /// Each distinct string once, by number.
 #[derive(Default)]
 struct Strings {
-    numbers: FastMap<Rc<str>, u32>,
-    order: Vec<Rc<str>>,
+    numbers: FastMap<Arc<str>, u32>,
+    order: Vec<Arc<str>>,
 }
 
 impl Strings {
@@ -517,7 +523,7 @@ impl Strings {
             return u64::from(n);
         }
         let n = self.order.len() as u32;
-        let shared: Rc<str> = Rc::from(s);
+        let shared: Arc<str> = Arc::from(s);
         self.order.push(shared.clone());
         self.numbers.insert(shared, n);
         u64::from(n)
@@ -585,88 +591,226 @@ fn maybe_number(v: Option<u32>) -> u64 {
     v.map_or(0, |v| u64::from(v) + 1)
 }
 
-/// The answers of this analysis, as they come: those taken from the
-/// earlier store by number, the others whole. They are written down at the
-/// end, by [`CallStore::keep`].
+/// How many bytes of the answers' encoding are held in memory before they
+/// are put in a file beside the store, whose bytes go on from there.
+const SPILL_AT: usize = 32 << 20;
+
+/// The answers of this analysis, written as they come: each one is encoded
+/// at once — its strings, reads and questions by number, each kept once —
+/// rather than held whole until the end. What the encoding of the entries
+/// comes to is put in a file beside the store once it is large, so what an
+/// analysis holds does not grow with the number of calls but with the
+/// number of distinct strings and reads. The store is closed and written
+/// down at the end, by [`CallStore::keep`].
 #[derive(Default)]
 pub(crate) struct Kept {
-    entries: Vec<KeptEntry>,
+    encoder: Encoder,
     /// Whether any answer was worked out by this analysis.
     fresh: bool,
+    /// The answers taken from the earlier store before the first one was
+    /// worked out, not yet encoded: where none ever is, the store is what it
+    /// was and none need be.
+    deferred: Vec<(Step, u64, u32)>,
+    /// How many answers of each step were worked out by this analysis.
+    worked: [usize; 3],
+    /// Where the entries are put once there are many: none, and they stay
+    /// in memory.
+    spill_dir: Option<PathBuf>,
+    /// How many bytes of entries are held in memory before they are put in
+    /// the file.
+    spill_at: usize,
+    spill: Option<Spill>,
+    /// Whether the entries could not be put in the file: the store is then
+    /// not written.
+    failed: bool,
+}
+
+/// The entries put aside in a file, removed when this is dropped.
+struct Spill {
+    file: std::fs::File,
+    path: PathBuf,
+}
+
+impl Drop for Spill {
+    /// Remove the file.
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// A name no other temporary file of this process has.
+fn temporary_name(parent: &Path, what: &str) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    parent.join(format!(".{}.{n}.{what}", std::process::id()))
 }
 
 #[cfg(feature = "test-hooks")]
 impl Kept {
     /// How many answers of `step` this analysis worked out itself.
     pub(crate) fn worked_out(&self, step: Step) -> usize {
-        self.entries
-            .iter()
-            .filter(|e| matches!(e, KeptEntry::Fresh(fresh) if fresh.step == step))
-            .count()
+        self.worked[step.number() as usize]
     }
-}
-
-/// One answer to keep.
-enum KeptEntry {
-    /// Handed out by [`Earlier::take`] under this number.
-    Earlier { step: Step, input: u64, at: u32 },
-    /// Worked out by this analysis.
-    Fresh(Box<FreshEntry>),
-}
-
-/// An answer this analysis worked out, with what it read and the questions
-/// those reads asked.
-struct FreshEntry {
-    step: Step,
-    input: u64,
-    outcome: Outcome,
-    reads: Vec<Read>,
-    questions: Vec<(u64, Question)>,
 }
 
 impl Kept {
+    /// No answer yet; the encoding of the entries is put in a file in `dir`
+    /// once it is large.
+    pub(crate) fn spilling_into(dir: PathBuf) -> Self {
+        Kept {
+            spill_dir: Some(dir),
+            spill_at: SPILL_AT,
+            ..Kept::default()
+        }
+    }
+
     /// Keep the answer of `step` for the call that digests to `input`,
     /// handed out by [`Earlier::take`] as number `at`.
-    pub(crate) fn add_earlier(&mut self, step: Step, input: u64, at: u32) {
-        self.entries.push(KeptEntry::Earlier { step, input, at });
+    pub(crate) fn add_earlier(&mut self, step: Step, input: u64, at: u32, earlier: &Earlier) {
+        if self.failed {
+            return;
+        }
+        if !self.fresh {
+            self.deferred.push((step, input, at));
+            return;
+        }
+        self.encoder.earlier(step, input, at, earlier);
+        self.put_aside();
+    }
+
+    /// Encode the answers taken from `earlier` that were waiting for it.
+    fn encode_deferred(&mut self, earlier: Option<&Earlier>) {
+        let Some(earlier) = earlier else { return };
+        for (step, input, at) in std::mem::take(&mut self.deferred) {
+            if self.failed {
+                return;
+            }
+            self.encoder.earlier(step, input, at, earlier);
+            self.put_aside();
+        }
     }
 
     /// Keep `outcome` of `step` for the call that digests to `input`, worked
-    /// out by this analysis with `reads`.
-    pub(crate) fn add_fresh(&mut self, step: Step, input: u64, outcome: Outcome, reads: Vec<Read>) {
+    /// out by this analysis with `reads`; `earlier` is the store the answers
+    /// taken so far came from.
+    pub(crate) fn add_fresh(
+        &mut self,
+        step: Step,
+        input: u64,
+        outcome: Outcome,
+        reads: Vec<Read>,
+        earlier: Option<&Earlier>,
+    ) {
+        self.encode_deferred(earlier);
         self.fresh = true;
-        let questions = reads
-            .iter()
-            .filter(|read| read.table >= 300)
-            .filter_map(|read| crate::reads::question(read.key).map(|q| (read.key, q)))
-            .collect();
-        self.entries.push(KeptEntry::Fresh(Box::new(FreshEntry {
-            step,
-            input,
-            outcome,
-            reads,
-            questions,
-        })));
+        self.worked[step.number() as usize] += 1;
+        if self.failed {
+            return;
+        }
+        self.encoder.fresh(step, input, &outcome, &reads);
+        self.put_aside();
+    }
+
+    /// How many answers this analysis worked out, whatever the step.
+    #[cfg(test)]
+    fn worked_out_total(&self) -> usize {
+        self.worked.iter().sum()
+    }
+
+    /// Put the entries encoded so far in the file, once they are many.
+    fn put_aside(&mut self) {
+        let Some(dir) = self.spill_dir.as_deref() else {
+            return;
+        };
+        if self.encoder.body.bytes.len() < self.spill_at {
+            return;
+        }
+        let spill = match self.spill.take() {
+            Some(spill) => Some(spill),
+            None => std::fs::create_dir_all(dir).ok().and_then(|()| {
+                let path = temporary_name(dir, "entries");
+                let file = std::fs::File::create(&path).ok()?;
+                Some(Spill { file, path })
+            }),
+        };
+        use std::io::Write;
+        self.spill = spill.and_then(|mut spill| {
+            spill.file.write_all(&self.encoder.body.bytes).ok()?;
+            Some(spill)
+        });
+        if self.spill.is_some() {
+            self.encoder.body.bytes.clear();
+        } else {
+            self.failed = true;
+            self.encoder = Encoder::default();
+        }
+    }
+
+    /// Whether the store need not be written: every answer came from an
+    /// earlier store of `earlier` entries, and none of its entries was
+    /// dropped.
+    fn unchanged(&self, earlier: Option<usize>) -> bool {
+        let count = self.encoder.count + self.deferred.len() as u64;
+        !self.fresh && earlier.is_some_and(|old| old as u64 == count)
     }
 
     /// The store's bytes: the layout, the context, the strings, the reads,
     /// the questions, the entries, and a digest of all of it. `None` where
     /// every answer came from `earlier`, and nothing else was dropped.
-    fn bytes(self, earlier: Option<&Earlier>, context: u64) -> Option<Vec<u8>> {
-        if !self.fresh && earlier.is_some_and(|old| old.entries.len() == self.entries.len()) {
+    #[cfg(test)]
+    fn bytes(mut self, earlier: Option<&Earlier>, context: u64) -> Option<Vec<u8>> {
+        if self.unchanged(earlier.map(|old| old.entries.len())) {
             return None;
         }
-        let mut encoder = Encoder::default();
-        for entry in &self.entries {
-            match (entry, earlier) {
-                (KeptEntry::Earlier { step, input, at }, Some(old)) => {
-                    encoder.earlier(*step, *input, *at, old)
-                }
-                (KeptEntry::Fresh(fresh), _) => encoder.fresh(fresh),
-                (KeptEntry::Earlier { .. }, None) => {}
-            }
+        self.encode_deferred(earlier);
+        let mut bytes = Vec::new();
+        self.write_into(context, &mut bytes).ok()?;
+        Some(bytes)
+    }
+
+    /// Write the store to `to`: the layout, the context, the strings, the
+    /// reads, the questions, the entries, and a digest of all of it.
+    fn write_into(self, context: u64, to: &mut impl std::io::Write) -> std::io::Result<()> {
+        if self.failed {
+            return Err(std::io::Error::other("the entries were not kept"));
         }
-        Some(encoder.bytes(context))
+        let mut sink = Sink {
+            to,
+            hasher: blake3::Hasher::new(),
+        };
+        let spilled = self.spill.as_ref().map(|spill| spill.path.clone());
+        self.encoder.write_into(context, &mut sink, spilled)?;
+        let digest = sink.hasher.finalize();
+        sink.to.write_all(digest.as_bytes())
+    }
+}
+
+/// What is written, and the digest of it.
+struct Sink<'w, W: std::io::Write> {
+    to: &'w mut W,
+    hasher: blake3::Hasher,
+}
+
+impl<W: std::io::Write> Sink<'_, W> {
+    /// Write `bytes`.
+    fn put(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        self.hasher.update(bytes);
+        self.to.write_all(bytes)
+    }
+
+    /// Write what `out` holds, once it holds much.
+    fn drain(&mut self, out: &mut Out) -> std::io::Result<()> {
+        if out.bytes.len() >= 1 << 20 {
+            self.flush(out)?;
+        }
+        Ok(())
+    }
+
+    /// Write what `out` holds.
+    fn flush(&mut self, out: &mut Out) -> std::io::Result<()> {
+        self.put(&out.bytes)?;
+        out.bytes.clear();
+        Ok(())
     }
 }
 
@@ -780,20 +924,8 @@ impl Encoder {
     }
 
     /// Write an entry this analysis worked out.
-    fn fresh(&mut self, entry: &FreshEntry) {
-        let FreshEntry {
-            step,
-            input,
-            outcome,
-            reads,
-            questions,
-        } = entry;
-        let (step, input) = (*step, *input);
-        let asked: FastMap<u64, &Question> = questions.iter().map(|(k, q)| (*k, q)).collect();
-        let mut numbers: Vec<u32> = reads
-            .iter()
-            .map(|&read| self.fresh_read(read, asked.get(&read.key).copied()))
-            .collect();
+    fn fresh(&mut self, step: Step, input: u64, outcome: &Outcome, reads: &[Read]) {
+        let mut numbers: Vec<u32> = reads.iter().map(|&read| self.fresh_read(read)).collect();
         numbers.sort_unstable();
         self.head(step, input);
         match &outcome.edge {
@@ -873,11 +1005,14 @@ impl Encoder {
     }
 
     /// The number of a read this analysis made.
-    fn fresh_read(&mut self, read: Read, asked: Option<&Question>) -> u32 {
+    fn fresh_read(&mut self, read: Read) -> u32 {
         if let Some(&n) = self.of_fresh.get(&read) {
             return n;
         }
-        let n = self.push(read, asked.cloned());
+        let asked = (read.table >= 300)
+            .then(|| crate::reads::question(read.key))
+            .flatten();
+        let n = self.push(read, asked);
         self.of_fresh.insert(read, n);
         n
     }
@@ -906,20 +1041,29 @@ impl Encoder {
         self.body.var(maybe_number(e.declaration_line));
     }
 
-    /// Everything, with the digest that closes it.
-    fn bytes(self, context: u64) -> Vec<u8> {
+    /// Everything but the digest that closes it: the layout, the context,
+    /// the strings, the reads, the questions, and the entries — those put
+    /// aside in the file `spilled` first, then those still held.
+    fn write_into<W: std::io::Write>(
+        self,
+        context: u64,
+        sink: &mut Sink<'_, W>,
+        spilled: Option<PathBuf>,
+    ) -> std::io::Result<()> {
         let mut out = Out::default();
         out.bytes.extend_from_slice(MAGIC);
         out.word(context);
         out.var(self.strings.order.len() as u64);
         for s in &self.strings.order {
             out.text(s);
+            sink.drain(&mut out)?;
         }
         out.var(self.reads.len() as u64);
         for read in &self.reads {
             out.var(u64::from(read.table));
             out.word(read.key);
             out.word(read.answer);
+            sink.drain(&mut out)?;
         }
         out.var(self.questions.len() as u64);
         for (key, question) in &self.questions {
@@ -940,12 +1084,23 @@ impl Encoder {
                     out.text(text);
                 }
             }
+            sink.drain(&mut out)?;
         }
         out.var(self.count);
-        out.bytes.extend_from_slice(&self.body.bytes);
-        let digest = blake3::hash(&out.bytes);
-        out.bytes.extend_from_slice(digest.as_bytes());
-        out.bytes
+        sink.flush(&mut out)?;
+        if let Some(path) = spilled {
+            use std::io::Read as _;
+            let mut file = std::fs::File::open(path)?;
+            let mut chunk = vec![0u8; 1 << 20];
+            loop {
+                let n = file.read(&mut chunk)?;
+                if n == 0 {
+                    break;
+                }
+                sink.put(&chunk[..n])?;
+            }
+        }
+        sink.put(&self.body.bytes)
     }
 }
 
@@ -1201,14 +1356,20 @@ mod tests {
             edge: Some(edge("a.py::g")),
             ..Outcome::default()
         };
-        kept.add_fresh(Step::EachCall, 11, first, vec![read(3, 1), read(9, 2)]);
+        kept.add_fresh(
+            Step::EachCall,
+            11,
+            first,
+            vec![read(3, 1), read(9, 2)],
+            None,
+        );
         let second = Outcome {
             edge: None,
             placed: vec![("a.py".into(), "g".into(), 42)],
             sites: vec![("a.py::g".into(), 43)],
             more: vec![edge("a.py::h")],
         };
-        kept.add_fresh(Step::FirstChainPass, 12, second, vec![read(3, 1)]);
+        kept.add_fresh(Step::FirstChainPass, 12, second, vec![read(3, 1)], None);
         kept
     }
 
@@ -1252,14 +1413,14 @@ mod tests {
         let bytes = two_answers().bytes(None, 99).expect("written");
         let earlier = decode(&bytes).expect("reads back");
         let mut again = Kept::default();
-        again.add_earlier(Step::EachCall, 11, 0);
-        again.add_earlier(Step::FirstChainPass, 12, 1);
+        again.add_earlier(Step::EachCall, 11, 0, &earlier);
+        again.add_earlier(Step::FirstChainPass, 12, 1, &earlier);
         assert!(
             again.bytes(Some(&earlier), 99).is_none(),
             "nothing new and nothing dropped: the store stays as it is"
         );
         let mut fewer = Kept::default();
-        fewer.add_earlier(Step::FirstChainPass, 12, 1);
+        fewer.add_earlier(Step::FirstChainPass, 12, 1, &earlier);
         let rewritten =
             decode(&fewer.bytes(Some(&earlier), 99).expect("one dropped")).expect("reads back");
         assert_eq!(rewritten.entries.len(), 1);
@@ -1290,5 +1451,176 @@ mod tests {
         assert!(store.earlier(read).is_none());
         let read = decode(&two_answers().bytes(None, 5).expect("written"));
         assert!(store.earlier(read).is_some());
+    }
+
+    /// `n` answers, each with its own call and some reads and questions
+    /// shared with the others.
+    fn many_answers(kept: &mut Kept, n: u64) {
+        for i in 0..n {
+            let outcome = Outcome {
+                edge: Some(edge(&format!("a.py::g{i}"))),
+                placed: vec![("a.py".into(), format!("n{i}"), i)],
+                sites: vec![(format!("a.py::s{i}"), i + 1)],
+                more: vec![edge(&format!("a.py::h{i}"))],
+            };
+            let step = if i.is_multiple_of(2) {
+                Step::EachCall
+            } else {
+                Step::FirstChainPass
+            };
+            kept.add_fresh(step, i, outcome, vec![read(3, i % 5), read(9, i)], None);
+        }
+    }
+
+    fn spill_files(dir: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn entries_put_aside_in_a_file_are_written_as_if_they_were_held() {
+        let dir = std::env::temp_dir().join(format!("muundo-spill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut held = Kept::default();
+        many_answers(&mut held, 200);
+        let mut put_aside = Kept::spilling_into(dir.clone());
+        put_aside.spill_at = 64;
+        many_answers(&mut put_aside, 200);
+        assert!(put_aside.spill.is_some(), "the entries went to a file");
+        assert!(
+            put_aside.encoder.body.bytes.len() < 64 + 1024,
+            "and are not held in memory"
+        );
+        assert_eq!(put_aside.worked_out_total(), 200);
+        let held = held.bytes(None, 7).expect("written");
+        let put_aside = put_aside.bytes(None, 7).expect("written");
+        assert_eq!(held, put_aside, "the same store, byte for byte");
+        let mut earlier = decode(&put_aside).expect("reads back");
+        assert_eq!(earlier.entries.len(), 200);
+        let at = earlier.by_input[&(Step::FirstChainPass, 7)][0];
+        assert_eq!(earlier.outcome(at).sites, vec![("a.py::s7".to_string(), 8)]);
+        assert!(earlier
+            .take(Step::EachCall, 4, &Check::new(&[], &Nothing), |_, _| true)
+            .is_none());
+        assert!(spill_files(&dir).is_empty(), "the file is gone with it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn entries_put_aside_are_removed_when_the_analysis_ends_without_writing() {
+        let dir = std::env::temp_dir().join(format!("muundo-spill-drop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut kept = Kept::spilling_into(dir.clone());
+        kept.spill_at = 64;
+        many_answers(&mut kept, 50);
+        assert_eq!(spill_files(&dir).len(), 1);
+        drop(kept);
+        assert!(spill_files(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_store_kept_through_a_file_is_read_back_and_kept_alike() {
+        let dir = std::env::temp_dir().join(format!("muundo-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let tree = Path::new("/tree");
+        let path = path_of(&dir, tree, tree, tree, false);
+        let store = CallStore::new(path.clone(), 5);
+        let mut kept = store.kept();
+        kept.spill_at = 64;
+        many_answers(&mut kept, 120);
+        assert!(store.keep(kept, None).wait().is_some());
+        let first = std::fs::read(&path).expect("kept");
+        let leftovers: Vec<_> = spill_files(path.parent().expect("a directory"))
+            .into_iter()
+            .filter(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "no temporary file is left: {leftovers:?}"
+        );
+        // Taking every answer again and working out none writes nothing new.
+        let store = CallStore::new(path.clone(), 5);
+        let earlier = store
+            .earlier(read_back(path.clone()).wait().flatten())
+            .expect("opened");
+        let mut again = store.kept();
+        for (at, i) in (0..120u32).zip(0u64..) {
+            let step = if i.is_multiple_of(2) {
+                Step::EachCall
+            } else {
+                Step::FirstChainPass
+            };
+            again.add_earlier(step, i, at, &earlier);
+        }
+        assert!(store.keep(again, Some(earlier)).wait().is_some());
+        assert_eq!(std::fs::read(&path).expect("kept"), first, "left as it was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn answers_taken_before_and_after_one_worked_out_are_kept_in_order() {
+        let dir = std::env::temp_dir().join(format!("muundo-mixed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut first = Kept::default();
+        many_answers(&mut first, 30);
+        let earlier = decode(&first.bytes(None, 5).expect("written")).expect("reads back");
+        // Answers 0, 1 and 2 taken, a new one worked out, then answer 5 taken.
+        let mut kept = Kept::spilling_into(dir.clone());
+        kept.spill_at = 64;
+        let step = |i: u64| {
+            if i.is_multiple_of(2) {
+                Step::EachCall
+            } else {
+                Step::FirstChainPass
+            }
+        };
+        for i in [0u64, 1, 2] {
+            kept.add_earlier(step(i), i, i as u32, &earlier);
+        }
+        assert!(
+            !kept.fresh && kept.deferred.len() == 3,
+            "waiting for a reason to be written"
+        );
+        let outcome = Outcome {
+            edge: Some(edge("a.py::new")),
+            ..Outcome::default()
+        };
+        kept.add_fresh(
+            Step::EachCall,
+            1000,
+            outcome,
+            vec![read(3, 1), read(9, 77)],
+            Some(&earlier),
+        );
+        assert!(kept.deferred.is_empty());
+        kept.add_earlier(step(5), 5, 5, &earlier);
+        let rewritten =
+            decode(&kept.bytes(Some(&earlier), 5).expect("written")).expect("reads back");
+        assert_eq!(rewritten.entries.len(), 5);
+        let inputs: Vec<u64> = {
+            let mut all: Vec<(u32, u64)> = rewritten
+                .by_input
+                .iter()
+                .flat_map(|((_, input), at)| at.iter().map(|&n| (n, *input)))
+                .collect();
+            all.sort_unstable();
+            all.into_iter().map(|(_, input)| input).collect()
+        };
+        assert_eq!(
+            inputs,
+            vec![0, 1, 2, 1000, 5],
+            "in the order they were kept"
+        );
+        assert_eq!(rewritten.outcome(0), earlier.outcome(0));
+        assert_eq!(rewritten.outcome(2), earlier.outcome(2));
+        assert_eq!(rewritten.outcome(3).edge, Some(edge("a.py::new")));
+        assert_eq!(rewritten.outcome(4), earlier.outcome(5));
+        assert!(spill_files(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
