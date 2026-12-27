@@ -41,11 +41,25 @@ writes beside it then reads NOT MEASURED. A Python corpus judged by its run
 needs its environment first: `scripts/py_test_env.py NAME` makes it from binary
 wheels, and runs none of the corpus's code.
 
-The table is that command's output on the engine of commit `26f7bb6`, measured
-2026-12-25 with clean caches, over the 50 corpora: the three C# corpora on
-`26f7bb6`, the others on `b3da094`, whose only difference from it is the C#
-extractor. Against the table before it, one displayed row moved: Newtonsoft.Json
-coverage 94.4 % → 94.5 %; every other row reads as before. *precision* counts answers;
+The table is that command's output over the 50 corpora, with clean caches, each
+part on the engine it was measured on:
+
+| corpora | engine | measured |
+|---|---|---|
+| the twelve JavaScript, TypeScript, TSX and ArkTS corpora | v0.1.1 (`c8b0755`) | 2026-12-27 |
+| the three C# corpora | `26f7bb6` | 2026-12-25 |
+| the 35 others | `b3da094` | 2026-12-25 |
+
+Between `b3da094` and v0.1.1 the engine changed in two places: the C#
+extractor, and the TypeScript import resolver, which now follows a workspace
+package's `exports` when `tsconfig` `paths` do not name it. The C# rows were
+measured after the first change, the JavaScript-family rows after the second,
+and no other language reaches either. On v0.1.1 the twelve JavaScript-family
+rows read exactly as on `b3da094`, run directly and in the sandbox alike: the
+only corpus of the twelve that declares `workspaces`, excalidraw, maps each of
+its packages through `tsconfig` `paths`, which muundo already followed. Against
+the table before it, one displayed row moved: Newtonsoft.Json coverage
+94.4 % → 94.5 %; every other row reads as before. *precision* counts answers;
 `precision_matched` is the matched-expectations figure, kept beside it for
 comparison; *unconfirmed* is the answers at judged sites the oracle did not
 confirm; `oracle_blind` the answers of a kind it cannot see by construction,
