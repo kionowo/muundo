@@ -44,17 +44,29 @@ here=$(cd "$(dirname "$0")" && pwd)
 bin=$(realpath "$1")
 out=$(realpath -m "$2")
 shift 2
-root=${MUUNDO_CORPUS_ROOT:-$(python3 -c "import json,os,sys; print(os.path.expanduser(json.load(open(sys.argv[1]))['root']))" "$here/corpora.json")}
+root=$(realpath -m "${MUUNDO_CORPUS_ROOT:-$(python3 -c "import json,os,sys; print(os.path.expanduser(json.load(open(sys.argv[1]))['root']))" "$here/corpora.json")}")
 sandbox=${MUUNDO_SANDBOX:-}
 [ -n "$sandbox" ] && command -v "$sandbox" >/dev/null || { echo "no sandbox: set MUUNDO_SANDBOX to its command" >&2; exit 1; }
 mkdir -p "$(dirname "$out")"
 [ -z "${NODE_PATH:-}" ] && [ -d "$root/.tools/tsc/node_modules" ] && export NODE_PATH=$root/.tools/tsc/node_modules
 
-caps=(-c exec -c fs:read:workspace -c "fs:write:$root" -c "fs:write:$(dirname "$out")")
+# A path under the root is already granted with it, and granted again on its own
+# the sandbox refuses it — the root is writable, so the run could swap one of its
+# directories for a link: `<root>/.tools/tsc` is read through the root's grant.
+under_root() { case $1/ in "$root"/*) return 0 ;; esac; return 1; }
+caps=(-c exec -c fs:read:workspace -c "fs:write:$root")
+under_root "$(dirname "$out")" || caps+=(-c "fs:write:$(dirname "$out")")
 # Readable: the repository, the binary, and for each toolchain the directory
 # its command is found in and where it is installed — two levels above the
 # binary the command resolves to, through any link.
-read_dir() { for dir; do [ -e "$dir" ] && caps+=(-c "fs:read:$(realpath "$dir")"); done; return 0; }
+read_dir() {
+  for dir; do
+    [ -e "$dir" ] || continue
+    dir=$(realpath "$dir")
+    under_root "$dir" || caps+=(-c "fs:read:$dir")
+  done
+  return 0
+}
 read_dir "$(dirname "$here")" "$(dirname "$bin")"
 for tool in python3 javac kotlinc go callgraph dotnet node cargo rustc gnatmake fpc php cmake clang clang++; do
   path=$(command -v "$tool" 2>/dev/null) || continue
