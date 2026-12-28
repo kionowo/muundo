@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 # The engine's Python bindings own the name `muundo`; this is the HTTP client.
 name = "muundo-client"
-version = "0.1.1"
+version = "0.1.2"
 description = "Thin HTTP client for the muundo analysis server (muundo-server)"
 readme = "README.md"
 requires-python = ">=3.10"

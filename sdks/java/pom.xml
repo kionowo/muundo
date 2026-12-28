@@ -6,7 +6,7 @@
 
   <groupId>dev.muundo</groupId>
   <artifactId>muundo-client</artifactId>
-  <version>0.1.1</version>
+  <version>0.1.2</version>
   <packaging>jar</packaging>
   <name>Muundo Java Client</name>
   <description>Thin HTTP client for the muundo analysis server (muundo-server)</description>
@@ -32,7 +32,7 @@
     <connection>scm:git:https://github.com/kionowo/muundo.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/kionowo/muundo.git</developerConnection>
     <url>https://github.com/kionowo/muundo</url>
-    <tag>v0.1.1</tag>
+    <tag>v0.1.2</tag>
   </scm>
 
   <issueManagement>

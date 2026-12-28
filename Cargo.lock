@@ -701,7 +701,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "muundo"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "muundo-core",
  "pyo3",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "muundo-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "clap",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "muundo-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "foldhash 0.2.0",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "muundo-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "muundo-core",
  "serde",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "muundo-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "futures-util",

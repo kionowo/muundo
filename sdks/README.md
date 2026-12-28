@@ -60,9 +60,9 @@ want one.
 | Python | PyPI | `muundo-client` (import `muundo_client`) | `pip install muundo-client` |
 | TypeScript / JavaScript | npm | `@muundo/client` | `npm install @muundo/client` |
 | Rust | crates.io | `muundo-client` | `cargo add muundo-client` |
-| Go | Go module proxy | `github.com/kionowo/muundo/sdks/go` | `go get github.com/kionowo/muundo/sdks/go@v0.1.1` |
+| Go | Go module proxy | `github.com/kionowo/muundo/sdks/go` | `go get github.com/kionowo/muundo/sdks/go@v0.1.2` |
 | C# | NuGet | `Muundo.Client` | `dotnet add package Muundo.Client` |
-| Java / Kotlin | Maven Central | `dev.muundo:muundo-client` | `implementation("dev.muundo:muundo-client:0.1.1")` |
+| Java / Kotlin | Maven Central | `dev.muundo:muundo-client` | `implementation("dev.muundo:muundo-client:0.1.2")` |
 
 The PyPI name `muundo` is the engine's own Python bindings, which run the
 analysis in-process; `muundo-client` is this HTTP client. Each SDK directory has

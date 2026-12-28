@@ -4,10 +4,10 @@ A thin HTTP client for the muundo analysis server (`muundo-server`). Standard
 library only (`net/http`).
 
 ```sh
-go get github.com/kionowo/muundo/sdks/go@v0.1.1
+go get github.com/kionowo/muundo/sdks/go@v0.1.2
 ```
 
-The Go module lives in a subdirectory, so its release tag is `sdks/go/v0.1.1`.
+The Go module lives in a subdirectory, so its release tag is `sdks/go/v0.1.2`.
 
 ```go
 import (

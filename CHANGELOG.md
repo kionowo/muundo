@@ -5,7 +5,7 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
-## Unreleased
+## 0.1.2 — 2026-12-28
 
 The first analysis of a tree no longer holds every call's answer until the end
 to keep it for the next one: the answers are written as they are worked out, and
