@@ -41,25 +41,12 @@ writes beside it then reads NOT MEASURED. A Python corpus judged by its run
 needs its environment first: `scripts/py_test_env.py NAME` makes it from binary
 wheels, and runs none of the corpus's code.
 
-The table is that command's output over the 50 corpora, with clean caches, each
-part on the engine it was measured on:
-
-| corpora | engine | measured |
-|---|---|---|
-| the twelve JavaScript, TypeScript, TSX and ArkTS corpora | v0.1.1 (`c8b0755`) | 2026-12-27 |
-| the three C# corpora | `26f7bb6` | 2026-12-25 |
-| the 35 others | `b3da094` | 2026-12-25 |
-
-Between `b3da094` and v0.1.1 the engine changed in two places: the C#
-extractor, and the TypeScript import resolver, which now follows a workspace
-package's `exports` when `tsconfig` `paths` do not name it. The C# rows were
-measured after the first change, the JavaScript-family rows after the second,
-and no other language reaches either. On v0.1.1 the twelve JavaScript-family
-rows read exactly as on `b3da094`, run directly and in the sandbox alike: the
-only corpus of the twelve that declares `workspaces`, excalidraw, maps each of
-its packages through `tsconfig` `paths`, which muundo already followed. Against
-the table before it, one displayed row moved: Newtonsoft.Json coverage
-94.4 % → 94.5 %; every other row reads as before. *precision* counts answers;
+The table is that command's output over the 50 corpora, in the sandbox and with
+clean caches, on `98bcfb9`, the engine of v0.1.2, measured 2026-12-28. Every
+row reads exactly as it did on the engines it was measured on before — the C#
+rows on `26f7bb6`, the JavaScript-family rows on v0.1.1, the others on
+`b3da094`: v0.1.2 changes how an analysis keeps its call answers for the next
+one, not the answers. *precision* counts answers;
 `precision_matched` is the matched-expectations figure, kept beside it for
 comparison; *unconfirmed* is the answers at judged sites the oracle did not
 confirm; `oracle_blind` the answers of a kind it cannot see by construction,
@@ -210,8 +197,8 @@ the types of the arguments decide — or for code a macro writes.
 | nlohmann-json @ `55f9368` (v3.12.0) | C++ | 21 490 | 21.7 % ² | 0.9575 | 0.9957 | 213 | 2 | 28 |
 | serde-derive @ `7fc3b4c` (v1.0.229) | Rust | 1 124 | 77.8 % | 0.9954 | 0.9966 | 4 | 24 | 0 |
 
-Measured on the engine of `b3da094` (2026-12-25; no C# corpus is here, so it is
-`26f7bb6`'s too), under protocol v3, with clean caches. A
+Measured on `98bcfb9`, the engine of v0.1.2 (2026-12-28), under protocol v3,
+with clean caches; every row reads as it did on `b3da094`. A
 `spdlog-build` configured without network holds no Catch2, and the oracle then
 compiles 8 of the 33 units: delete it and configure again with network.
 
