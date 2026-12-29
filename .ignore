@@ -12,3 +12,6 @@ sdks/
 !graft/
 graft/.cache/
 graft/.graph/
+
+# The embedded viewer is built elsewhere and only vendored here.
+cli/assets/elili-view/

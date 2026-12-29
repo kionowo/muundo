@@ -18,6 +18,7 @@ use muundo_core::languages::LanguageModule;
 mod bounded;
 mod install;
 mod memory_guard;
+mod view;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -128,6 +129,12 @@ enum Commands {
 
     /// Show version and system information
     Info,
+
+    /// See the code graph in a browser, level by level: units, files, entities.
+    ///
+    /// Serves it on 127.0.0.1 until Ctrl-C, or writes one self-contained page
+    /// with `--out`. The budgets of `analyze --graph` apply.
+    View(view::ViewArgs),
 
     /// Verify file integrity against a previously-generated AnalysisReport.
     Verify(VerifyArgs),
@@ -1670,14 +1677,15 @@ fn run_command(command: Commands) -> Result<(), Failure> {
 }
 
 /// The commands that read reports made earlier and answer about them —
-/// `diff` against another report, `architecture` against a declaration — and
-/// the two that tell an agent muundo is there.
+/// `diff` against another report, `architecture` against a declaration — the
+/// two that tell an agent muundo is there, and the one that shows a graph.
 fn compare_or_install(command: Commands) -> Result<(), Failure> {
     match command {
         Commands::Diff(args) => handle_diff(args),
         Commands::Architecture(args) => handle_architecture(args),
         Commands::Install(args) => handle_install(args, true),
         Commands::Uninstall(args) => handle_install(args, false),
+        Commands::View(args) => handle_view(args),
         other => unreachable!("run_command dispatches {other:?} itself"),
     }
 }
@@ -2419,6 +2427,21 @@ fn graph_options_when_asked(
         )?,
         root: Some(root.to_path_buf()),
     }))
+}
+
+/// Run `muundo view`: analyse as `analyze` does, then show the graph.
+fn handle_view(args: view::ViewArgs) -> Result<(), Failure> {
+    let options = analysis_options(
+        args.root,
+        &args.languages,
+        None,
+        AnalysisPlan::Full,
+        false,
+        &ResolverChoice::default(),
+    )?;
+    let graph_options = graph_options_when_asked(true, &options.root)?.unwrap_or_default();
+    let report = analyze_with_cache(&options)?;
+    view::show(&report, &graph_options, args.out.as_deref())
 }
 
 /// Run `muundo analyze` and write what the caller asked for.

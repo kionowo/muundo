@@ -20,4 +20,5 @@ mod query;
 mod refusals;
 mod snapshot;
 mod verify_reproduction;
+mod viewing;
 mod views;

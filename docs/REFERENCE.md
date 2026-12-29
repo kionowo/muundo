@@ -1575,6 +1575,7 @@ read (see [Asking a snapshot one question](#asking-a-snapshot-one-question)).
 | Subcommand | What it does |
 |---|---|
 | `analyze` | Full analysis of a tree |
+| `view` | See the code graph in a browser, level by level — see [`muundo view`](#muundo-view) |
 | `metrics` | Metrics for one named entity |
 | `fragility` | Fragility score for a tree. The FAST plan: it skips cyclomatic metrics, so `risk_index` is absent — use `analyze` for that |
 | `hotspots` | The riskiest entities, most first |
@@ -1599,6 +1600,7 @@ Per subcommand:
 | Subcommand | Options |
 |---|---|
 | `analyze` | `--root` (default `.`), `--languages` (comma-separated), `--output json\|pretty\|compact\|compact-json` (`json` and `pretty` are the same pretty-printed JSON, the default; `compact` and `compact-json` are the same single line; case is ignored, any other value is refused), `--graph` ([a graph beside the report](#graph-a-graph-beside-the-report)), `--ts-stateflow-strategy`, `--boundary-contracts` (also report [routes and tables](#boundary-contracts-routes-and-tables)), `--bind-unique-names` (bind `x.m()` to the only declaration named `m`), `--lsp <COMMAND>` (ask a language server about the calls nothing placed), `--lsp-budget <N>` (default `2000`), `--lsp-start-timeout <SECONDS>` (default `180`), `--python-env <DIR>` (a virtualenv's root: read the types its libraries declare), `--typescript-lib <DIR>` (a TypeScript install's `lib` directory), `--fail-on-incomplete` (exit `4` when code was left out), `--fields` (answer with a [view](#a-view-a-bounded-answer-that-says-what-it-left-out)), `--max-items`, `--max-bytes`, `--no-report-reuse` (analyse even when [nothing moved](#a-report-served-again-only-where-nothing-moved)) |
+| `view` | `--root` (default `.`), `--languages` (comma-separated), `--out <FILE>` |
 | `metrics` | `--root` (default `.`), `--entity` |
 | `fragility` | `--root` (default `.`) |
 | `hotspots` | `--root` (default `.`), `--top-n` (default `10`) |
@@ -2537,6 +2539,48 @@ in `callCoverage` and `levels`.
 families out, and a report written this way is analysed afresh each time — see
 [A report served again only where nothing moved](#a-report-served-again-only-where-nothing-moved).
 `--output` shapes the single JSON object as it does for `analyze`.
+
+### `muundo view`
+
+`muundo view` shows the [leveled graph](#levels-units-files-entities) of a tree
+in a browser: the units first, then the files of a unit, then the entities of a
+file. A click on a node or an edge shows its evidence, read from the report; a
+search box finds a node by name. The command analyses the tree as `analyze`
+does, with the same parse and report caches, and takes `--root`, `--languages`
+and one option of its own.
+
+```bash
+muundo view --root .                  # serve it until Ctrl-C
+muundo view --root . --out view.html  # write one page to keep or send
+```
+
+**Without `--out`** it listens on `127.0.0.1`, on a free port, prints the
+address and tries to open it in a browser. Set `MUUNDO_NO_BROWSER` to any value
+to only print it. The address carries a random token drawn for the run: a
+request without it, or one that names another host, is answered `403`. Only
+`GET` is served. Ctrl-C stops it.
+
+| Route | Answers |
+|---|---|
+| `/` | The page and the viewer in it |
+| `/graph` | The leveled graph |
+| `/level/entity?parent=unit:<path>` | The entities of one unit |
+| `/describe?ref=<node\|edge>:<id>` | The evidence of one element |
+
+On a machine reached over SSH, forward the port the address names and open the
+same address locally.
+
+**With `--out FILE`** it writes one HTML page that needs no server and no
+network: the viewer, the graph and the evidence of every element it draws.
+**The page holds excerpts of the source: share it as you would the source.**
+
+The entity budgets of [`--graph`](#budgets) apply. What they leave out is said
+in the page's banner. A served page still loads every unit's entities on
+demand, within the same budget per unit; a written page only holds what the
+budget kept of the whole tree.
+
+The viewer is embedded in the binary at a fixed version. The licences of what
+it holds are in every page's source.
 
 ### Exit codes
 

@@ -7,6 +7,14 @@ same tag.
 
 ## Unreleased
 
+`muundo view` shows that graph in a browser, level by level (units, files,
+entities), with the evidence of each node and edge. Without `--out` it serves
+it on `127.0.0.1` behind a token drawn for the run, until Ctrl-C; with
+`--out FILE` it writes one self-contained page, which holds excerpts of the
+source. It takes `--root` and `--languages` as `analyze` does, the
+`MUUNDO_GRAPH_*` budgets apply, and `MUUNDO_NO_BROWSER` keeps it from opening a
+browser.
+
 `analyze --graph` now says what the entities belong to. `graph.levels` adds a
 `unit` level (a directory with a build manifest: a Cargo, npm or Go package, a
 Python project; else the first path segment) and a `file` level, both whole, with
