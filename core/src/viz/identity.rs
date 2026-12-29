@@ -2,8 +2,9 @@
 //! writes as an enum. Shared by every part of the projection, and depending on
 //! none of them.
 
-use crate::Entity;
+use crate::{AnalysisReport, Entity};
 use serde::Serialize;
+use std::collections::HashSet;
 
 /// An entity's identity in the graph: its qualified name, or its file, line
 /// and name where it has none — two entities must not collide on one node.
@@ -26,4 +27,16 @@ pub(super) fn enum_text(value: &impl Serialize) -> String {
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))
         .unwrap_or_else(|| "unknown".into())
+}
+
+/// The report's entities, one for each identity, in the report's order. Two
+/// definitions of one name in one file share an identity: a graph holds it
+/// once, as the first of them.
+pub(super) fn distinct_entities(report: &AnalysisReport) -> Vec<&Entity> {
+    let mut seen = HashSet::new();
+    report
+        .entities
+        .iter()
+        .filter(|entity| seen.insert(entity_key(entity)))
+        .collect()
 }

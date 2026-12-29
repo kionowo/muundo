@@ -97,14 +97,7 @@ pub(super) fn leveled(report: &AnalysisReport, options: &ProjectionOptions) -> V
 /// viewer draws: the evidence carries the rest.
 pub(super) fn model(id: &str, graph: &Value) -> Value {
     let elements = |kind: &str| graph[kind].as_array().cloned().unwrap_or_default();
-    // Two definitions of one name in one file share an identifier, which a
-    // graph cannot hold twice: they are drawn as one node.
-    let mut seen = std::collections::HashSet::new();
-    let nodes: Vec<Value> = elements("nodes")
-        .iter()
-        .filter(|found| seen.insert(found["id"].as_str().unwrap_or_default().to_owned()))
-        .map(node)
-        .collect();
+    let nodes: Vec<Value> = elements("nodes").iter().map(node).collect();
     let edges: Vec<Value> = elements("edges").iter().map(edge).collect();
     json!({ "id": id, "nodes": nodes, "edges": edges })
 }

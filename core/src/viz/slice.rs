@@ -9,7 +9,7 @@ use super::graph::{
     call_coverage, call_edge, call_stats, entity_node, graph_id, provenance, Edge, Graph, Node,
     ProjectionOptions,
 };
-use super::identity::entity_key;
+use super::identity::{distinct_entities, entity_key};
 use super::levels::{is_in_tree, Placement};
 use crate::{AnalysisReport, Entity};
 use serde_json::json;
@@ -89,9 +89,8 @@ fn unit_entities<'a>(
     placement: &Placement,
     unit_id: &str,
 ) -> Vec<&'a Entity> {
-    report
-        .entities
-        .iter()
+    distinct_entities(report)
+        .into_iter()
         .filter(|entity| placement.unit_of(&entity.file_path) == unit_id)
         .collect()
 }

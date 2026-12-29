@@ -41,6 +41,7 @@ mod a_file_keeps_a_bounded_call_text;
 mod a_for_loop_is_two_calls;
 mod a_function_expression_is_its_binding;
 mod a_graph_has_units_files_and_entities;
+mod a_graph_holds_a_repeated_name_once;
 mod a_lambda_has_a_receiver;
 mod a_library_says_what_its_values_are;
 mod a_local_the_table_fills;

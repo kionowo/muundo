@@ -3,7 +3,7 @@
 //! The projection exposes facts already present in a report. It does not run
 //! analysis, choose a layout, or turn unresolved calls into relationships.
 
-use super::identity::{entity_key, enum_text};
+use super::identity::{distinct_entities, entity_key, enum_text};
 use super::levels::{self, GraphLevel, Placement};
 use crate::{AnalysisReport, BoundaryContract, CallEdge, Entity};
 use serde::Serialize;
@@ -122,7 +122,12 @@ pub fn project(report: &AnalysisReport) -> Graph {
 /// Only calls whose two endpoints are selected report entities become edges.
 /// An unresolved or external callee therefore never becomes a fabricated node.
 pub fn project_with_options(report: &AnalysisReport, options: &ProjectionOptions) -> Graph {
-    let selected: Vec<&Entity> = report.entities.iter().take(options.max_entities).collect();
+    let distinct = distinct_entities(report);
+    let selected: Vec<&Entity> = distinct
+        .iter()
+        .copied()
+        .take(options.max_entities)
+        .collect();
     let selected_names: BTreeSet<String> =
         selected.iter().map(|entity| entity_key(entity)).collect();
     let call_coverage = call_coverage(report, &selected_names, options);
@@ -236,7 +241,7 @@ pub(super) fn provenance(
                 "excludedByEdgeCap": call_coverage.excluded_by_edge_cap,
             },
             "boundaryContractCount": report.boundary_contracts.len(),
-            "shownEntityCount": report.entities.len().min(options.max_entities),
+            "shownEntityCount": distinct_entities(report).len().min(options.max_entities),
             "shownCallEdgeLimit": options.max_call_edges,
             "shownBoundaryContractCount": report.boundary_contracts.len().min(options.max_boundary_contracts),
             "skippedFileCount": report.skipped_files.len(),
@@ -245,6 +250,12 @@ pub(super) fn provenance(
             "riskIndex": report.risk_index,
             "production": report.production,
     });
+    // Said only where it happens: the picture then holds fewer entities than
+    // the report lists, without having cut any.
+    let repeated = report.entities.len() - distinct_entities(report).len();
+    if repeated > 0 {
+        attributes["repeatedEntityCount"] = json!(repeated);
+    }
     if let (Some(levels), Some(map)) = (levels, attributes.as_object_mut()) {
         map.insert("levels".into(), levels);
     }

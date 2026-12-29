@@ -7,6 +7,12 @@ same tag.
 
 ## Unreleased
 
+### Fixed
+
+- A graph no longer holds two nodes of one identifier when a file defines a
+  name twice: it is one node, counted once, and
+  `provenance.attributes.repeatedEntityCount` says how many were folded.
+
 `muundo view` shows that graph in a browser, level by level (units, files,
 entities), with the evidence of each node and edge. Without `--out` it serves
 it on `127.0.0.1` behind a token drawn for the run, until Ctrl-C; with

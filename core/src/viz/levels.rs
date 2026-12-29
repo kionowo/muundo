@@ -6,7 +6,7 @@
 //! the report resolved inside the tree, so a call that left the tree adds
 //! nothing here, as it adds nothing to the entity level.
 
-use super::identity::entity_key;
+use super::identity::{distinct_entities, entity_key};
 use super::units::UnitIndex;
 use crate::models::CallResolution;
 use crate::{AnalysisReport, CallEdge};
@@ -176,7 +176,7 @@ fn entity_counts<'a>(
     files: &BTreeMap<(&'a str, &'a str), u64>,
 ) -> BTreeMap<&'a str, usize> {
     let mut counts = BTreeMap::new();
-    for entity in &report.entities {
+    for entity in distinct_entities(report) {
         *counts.entry(entity.file_path.as_str()).or_insert(0) += 1;
     }
     for (from, to) in files.keys() {
@@ -287,7 +287,7 @@ pub(super) fn build(
             edges: None,
             partial: Partial {
                 shown: shown_entities,
-                total: report.entities.len(),
+                total: distinct_entities(report).len(),
             },
         },
     ]
