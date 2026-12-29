@@ -1,0 +1,2 @@
+# Vendored files are checked by checksum and must reach every system byte for byte.
+cli/assets/** -text
