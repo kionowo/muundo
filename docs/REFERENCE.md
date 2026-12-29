@@ -2438,7 +2438,8 @@ layout and never turns an unresolved or external call into a relationship:
 
 - **nodes** are the report's first 500 entities (kind and label as the report
   says them) and its first 500 boundary contracts, which are there only under
-  `--boundary-contracts`;
+  `--boundary-contracts`. Each entity node names the file node that holds it in
+  `parentId`;
 - **edges** are calls, at most 2 000, and only those whose caller and callee are
   both among the entity nodes. A callee that leaves the tree has no node, so it
   has no edge;
@@ -2449,6 +2450,88 @@ layout and never turns an unresolved or external call into a relationship:
   `outside`, `undetermined` and `unresolved`, and how many the caps dropped
   (`excludedByEntityCap`, `excludedByEdgeCap`). A picture that shows 500 of
   3 000 entities says so there.
+
+#### Levels: units, files, entities
+
+A call graph of a real tree is larger than 500 entities, so the graph also says
+what the entities belong to. `graph.levels` lists three levels, coarse to fine.
+It is an addition: `nodes`, `edges` and `provenance` keep the shape and meaning
+they had, and a reader that has never heard of `levels` reads what it always
+read.
+
+```jsonc
+"levels": [
+  { "id": "unit", "label": "Units",
+    "nodes": [{ "id": "unit:crates/core", "kind": "unit", "label": "core",
+                "attributes": { "path": "crates/core", "fileCount": 12, "entityCount": 140 } }],
+    "edges": [{ "id": "unit-edge:unit:crates/cli->unit:crates/core",
+                "source": "unit:crates/cli", "target": "unit:crates/core",
+                "kind": "calls", "weight": 31,
+                "attributes": { "aggregates": "calls", "resolution": "in_tree" } }],
+    "partial": { "shown": 2, "total": 2 } },
+  { "id": "file", "label": "Files",
+    "nodes": [{ "id": "file:crates/core/src/lib.rs", "kind": "file",
+                "label": "crates/core/src/lib.rs", "parentId": "unit:crates/core",
+                "attributes": { "filePath": "crates/core/src/lib.rs", "entityCount": 9, "unit": "crates/core" } }],
+    "edges": [ /* weighted, between files, as between units */ ],
+    "partial": { "shown": 14, "total": 14 } },
+  { "id": "entity", "label": "Entities", "partial": { "shown": 500, "total": 4210 } }
+]
+```
+
+- **`unit` and `file` are whole.** They are not cut by the entity budget:
+  a group is how a reader finds the entities the budget left out. Their
+  `partial` says `shown` equal to `total`. The `entity` level has no `nodes` or
+  `edges`: they are the graph's own, and its `partial` is the cut, `shown`
+  entities of the `total` the report has.
+- **An edge between groups is a count.** `weight` is the number of `in_tree`
+  calls from an entity of the source to an entity of the target. A call inside
+  one group gives no edge, and neither does a call that left the tree.
+- **A unit is the nearest directory above a file, inside the root, that holds a
+  manifest**: `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml`,
+  `setup.py`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `*.csproj`,
+  `composer.json`, `CMakeLists.txt`, `*.gpr`, `alire.toml` or
+  `oh-package.json5`. Where there is none, it is the first segment of the path.
+  Its id is its path from the root (`.` for the root itself); its label is the
+  name its manifest declares (`[package] name`, `[project] name`, `"name"`,
+  `module`) where that is read without effort, else the directory's name. The
+  manifests are found by listing the directories above the files the report
+  names, once each; no source is read again.
+- **`provenance.attributes.levels`** lists each level's `id`, `count` (what it
+  shows), `total` and `edgeCount`.
+
+The Rust API of `muundo-core` has the two reads a viewer needs, both from the
+report in hand and neither running an analysis:
+
+- `viz::slice::project_entity_slice(report, unit_id, options)` is the graph of
+  one unit: its entities, the calls among them, and, at its edge, the entities
+  of other units that call into it or that it calls, marked
+  `attributes.boundary = true` (`false` on the unit's own). Only calls with an
+  end inside the unit are edges.
+- `viz::describe::describe(report, element_ref, options)` returns evidence
+  sections for a node or an edge by its identifier: an entity (location, kind,
+  visibility, metrics, calls by resolution, the excerpt the report kept), a file
+  or a unit (entities, files and calls by resolution), or an aggregated edge
+  `file-edge:…` or `unit-edge:…` (the calls under it, caller, callee and
+  `file:line`, at most 50, with the total).
+
+`ProjectionOptions::root` is the tree the manifests are listed in; without it
+every file falls back to the first segment of its path.
+
+#### Budgets
+
+The three caps of the entity level are set from the environment, like muundo's
+other limits, and there is no option for them:
+
+| Variable | Default | What it bounds |
+|---|---|---|
+| `MUUNDO_GRAPH_MAX_ENTITIES` | 500 | Entities drawn as nodes |
+| `MUUNDO_GRAPH_MAX_CALLS` | 2 000 | Calls drawn as edges |
+| `MUUNDO_GRAPH_MAX_CONTRACTS` | 500 | Boundary contracts drawn as nodes |
+
+A value that is not a positive integer is refused (exit `2`) before the walk.
+They are read only with `--graph`. What a cap leaves out is counted, as before,
+in `callCoverage` and `levels`.
 
 `--graph` cannot be combined with `--fields`, which deliberately leaves report
 families out, and a report written this way is analysed afresh each time — see

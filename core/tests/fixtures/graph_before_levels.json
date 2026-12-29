@@ -1,0 +1,456 @@
+{
+  "edges": [
+    {
+      "attributes": {
+        "filePath": "app/main.py",
+        "lineNumber": 6,
+        "placedBy": "import",
+        "resolution": "in_tree",
+        "resolvedBy": null,
+        "wrote": null
+      },
+      "id": "call:1",
+      "kind": "calls",
+      "provenance": {
+        "attributes": {
+          "boundaryContractCount": 0,
+          "callCoverage": {
+            "drawn": 1,
+            "excludedByEdgeCap": 0,
+            "excludedByEntityCap": 0,
+            "inTree": 1,
+            "outside": 1,
+            "undetermined": 0,
+            "unresolved": 0
+          },
+          "callEdgeCount": 2,
+          "complete": true,
+          "entityCount": 3,
+          "extractedAt": "<volatile>",
+          "fragility": {
+            "level": "medium",
+            "risk_factors": [
+              "Low documentation coverage (0%)"
+            ],
+            "score": 0.41050001978874207
+          },
+          "partialAnalysisCount": 0,
+          "production": {
+            "doc_coverage": 0.0,
+            "entities": 3,
+            "risk_index": {
+              "components": {
+                "complexity": 0.012500000186264515,
+                "coupling": 0.125,
+                "cycles": 0.0,
+                "documentation": 1.0
+              },
+              "level": "medium",
+              "risk_factors": [
+                "documentation at 1.00 of 1.00"
+              ],
+              "score": 0.28562501072883606
+            }
+          },
+          "reportVersion": "<volatile>",
+          "riskIndex": {
+            "components": {
+              "complexity": 0.012500000186264515,
+              "coupling": 0.125,
+              "cycles": 0.0,
+              "documentation": 1.0
+            },
+            "level": "medium",
+            "risk_factors": [
+              "documentation at 1.00 of 1.00"
+            ],
+            "score": 0.28562501072883606
+          },
+          "schemaVersion": "muundo/graph@1",
+          "shownBoundaryContractCount": 0,
+          "shownCallEdgeLimit": 2000,
+          "shownEntityCount": 3,
+          "skippedFileCount": 0
+        },
+        "producer": "muundo",
+        "snapshotId": "<volatile>",
+        "source": "demo"
+      },
+      "source": "entity:app/main.py::entry",
+      "target": "entity:app/util.py::helper"
+    }
+  ],
+  "id": "<volatile>",
+  "nodes": [
+    {
+      "attributes": {
+        "calls": {
+          "incoming": 0,
+          "incomingByResolution": {},
+          "outgoing": 2,
+          "outgoingByResolution": {
+            "in_tree": 1,
+            "outside": 1
+          }
+        },
+        "contentDigest": "40794cc75c67e6f93b1fe53b9ce6ac7e0a1620f9e1bffb6014e2958347caed10",
+        "documented": false,
+        "endLine": 6,
+        "entryPoint": null,
+        "filePath": "app/main.py",
+        "hotspot": null,
+        "inputs": [],
+        "lineNumber": 4,
+        "metadata": {},
+        "metrics": {
+          "cyclomatic_complexity": 1,
+          "depth": 0,
+          "fan_in": 0,
+          "fan_out": 1
+        },
+        "name": "entry",
+        "nonProduction": null,
+        "qualifiedName": "app/main.py::entry",
+        "reachableFromEntry": false,
+        "returnedInputs": [],
+        "sourceSnippet": "def entry():\n    print(1)\n    return helper()",
+        "visibility": "public"
+      },
+      "id": "entity:app/main.py::entry",
+      "kind": "entity:function",
+      "label": "app/main.py::entry",
+      "provenance": {
+        "attributes": {
+          "boundaryContractCount": 0,
+          "callCoverage": {
+            "drawn": 1,
+            "excludedByEdgeCap": 0,
+            "excludedByEntityCap": 0,
+            "inTree": 1,
+            "outside": 1,
+            "undetermined": 0,
+            "unresolved": 0
+          },
+          "callEdgeCount": 2,
+          "complete": true,
+          "entityCount": 3,
+          "extractedAt": "<volatile>",
+          "fragility": {
+            "level": "medium",
+            "risk_factors": [
+              "Low documentation coverage (0%)"
+            ],
+            "score": 0.41050001978874207
+          },
+          "partialAnalysisCount": 0,
+          "production": {
+            "doc_coverage": 0.0,
+            "entities": 3,
+            "risk_index": {
+              "components": {
+                "complexity": 0.012500000186264515,
+                "coupling": 0.125,
+                "cycles": 0.0,
+                "documentation": 1.0
+              },
+              "level": "medium",
+              "risk_factors": [
+                "documentation at 1.00 of 1.00"
+              ],
+              "score": 0.28562501072883606
+            }
+          },
+          "reportVersion": "<volatile>",
+          "riskIndex": {
+            "components": {
+              "complexity": 0.012500000186264515,
+              "coupling": 0.125,
+              "cycles": 0.0,
+              "documentation": 1.0
+            },
+            "level": "medium",
+            "risk_factors": [
+              "documentation at 1.00 of 1.00"
+            ],
+            "score": 0.28562501072883606
+          },
+          "schemaVersion": "muundo/graph@1",
+          "shownBoundaryContractCount": 0,
+          "shownCallEdgeLimit": 2000,
+          "shownEntityCount": 3,
+          "skippedFileCount": 0
+        },
+        "producer": "muundo",
+        "snapshotId": "<volatile>",
+        "source": "demo"
+      }
+    },
+    {
+      "attributes": {
+        "calls": {
+          "incoming": 1,
+          "incomingByResolution": {
+            "in_tree": 1
+          },
+          "outgoing": 0,
+          "outgoingByResolution": {}
+        },
+        "contentDigest": "f8051283326c0143446637063d658c1aa2acc7e9cb6cf23ee69d91467a0057bc",
+        "documented": false,
+        "endLine": 2,
+        "entryPoint": null,
+        "filePath": "app/util.py",
+        "hotspot": null,
+        "inputs": [],
+        "lineNumber": 1,
+        "metadata": {},
+        "metrics": {
+          "cyclomatic_complexity": 1,
+          "depth": 1,
+          "fan_in": 1,
+          "fan_out": 0
+        },
+        "name": "helper",
+        "nonProduction": null,
+        "qualifiedName": "app/util.py::helper",
+        "reachableFromEntry": false,
+        "returnedInputs": [],
+        "sourceSnippet": "def helper():\n    return 1",
+        "visibility": "public"
+      },
+      "id": "entity:app/util.py::helper",
+      "kind": "entity:function",
+      "label": "app/util.py::helper",
+      "provenance": {
+        "attributes": {
+          "boundaryContractCount": 0,
+          "callCoverage": {
+            "drawn": 1,
+            "excludedByEdgeCap": 0,
+            "excludedByEntityCap": 0,
+            "inTree": 1,
+            "outside": 1,
+            "undetermined": 0,
+            "unresolved": 0
+          },
+          "callEdgeCount": 2,
+          "complete": true,
+          "entityCount": 3,
+          "extractedAt": "<volatile>",
+          "fragility": {
+            "level": "medium",
+            "risk_factors": [
+              "Low documentation coverage (0%)"
+            ],
+            "score": 0.41050001978874207
+          },
+          "partialAnalysisCount": 0,
+          "production": {
+            "doc_coverage": 0.0,
+            "entities": 3,
+            "risk_index": {
+              "components": {
+                "complexity": 0.012500000186264515,
+                "coupling": 0.125,
+                "cycles": 0.0,
+                "documentation": 1.0
+              },
+              "level": "medium",
+              "risk_factors": [
+                "documentation at 1.00 of 1.00"
+              ],
+              "score": 0.28562501072883606
+            }
+          },
+          "reportVersion": "<volatile>",
+          "riskIndex": {
+            "components": {
+              "complexity": 0.012500000186264515,
+              "coupling": 0.125,
+              "cycles": 0.0,
+              "documentation": 1.0
+            },
+            "level": "medium",
+            "risk_factors": [
+              "documentation at 1.00 of 1.00"
+            ],
+            "score": 0.28562501072883606
+          },
+          "schemaVersion": "muundo/graph@1",
+          "shownBoundaryContractCount": 0,
+          "shownCallEdgeLimit": 2000,
+          "shownEntityCount": 3,
+          "skippedFileCount": 0
+        },
+        "producer": "muundo",
+        "snapshotId": "<volatile>",
+        "source": "demo"
+      }
+    },
+    {
+      "attributes": {
+        "calls": {
+          "incoming": 0,
+          "incomingByResolution": {},
+          "outgoing": 0,
+          "outgoingByResolution": {}
+        },
+        "contentDigest": "4ade3f46eb1983fc2728c2e6f68b80e5e50c2f02b8f7e621c8afc042e5addd09",
+        "documented": false,
+        "endLine": 6,
+        "entryPoint": null,
+        "filePath": "app/util.py",
+        "hotspot": null,
+        "inputs": [],
+        "lineNumber": 5,
+        "metadata": {},
+        "metrics": {
+          "cyclomatic_complexity": 1,
+          "depth": 0,
+          "fan_in": 0,
+          "fan_out": 0
+        },
+        "name": "unused",
+        "nonProduction": null,
+        "qualifiedName": "app/util.py::unused",
+        "reachableFromEntry": false,
+        "returnedInputs": [],
+        "sourceSnippet": "def unused():\n    return 2",
+        "visibility": "public"
+      },
+      "id": "entity:app/util.py::unused",
+      "kind": "entity:function",
+      "label": "app/util.py::unused",
+      "provenance": {
+        "attributes": {
+          "boundaryContractCount": 0,
+          "callCoverage": {
+            "drawn": 1,
+            "excludedByEdgeCap": 0,
+            "excludedByEntityCap": 0,
+            "inTree": 1,
+            "outside": 1,
+            "undetermined": 0,
+            "unresolved": 0
+          },
+          "callEdgeCount": 2,
+          "complete": true,
+          "entityCount": 3,
+          "extractedAt": "<volatile>",
+          "fragility": {
+            "level": "medium",
+            "risk_factors": [
+              "Low documentation coverage (0%)"
+            ],
+            "score": 0.41050001978874207
+          },
+          "partialAnalysisCount": 0,
+          "production": {
+            "doc_coverage": 0.0,
+            "entities": 3,
+            "risk_index": {
+              "components": {
+                "complexity": 0.012500000186264515,
+                "coupling": 0.125,
+                "cycles": 0.0,
+                "documentation": 1.0
+              },
+              "level": "medium",
+              "risk_factors": [
+                "documentation at 1.00 of 1.00"
+              ],
+              "score": 0.28562501072883606
+            }
+          },
+          "reportVersion": "<volatile>",
+          "riskIndex": {
+            "components": {
+              "complexity": 0.012500000186264515,
+              "coupling": 0.125,
+              "cycles": 0.0,
+              "documentation": 1.0
+            },
+            "level": "medium",
+            "risk_factors": [
+              "documentation at 1.00 of 1.00"
+            ],
+            "score": 0.28562501072883606
+          },
+          "schemaVersion": "muundo/graph@1",
+          "shownBoundaryContractCount": 0,
+          "shownCallEdgeLimit": 2000,
+          "shownEntityCount": 3,
+          "skippedFileCount": 0
+        },
+        "producer": "muundo",
+        "snapshotId": "<volatile>",
+        "source": "demo"
+      }
+    }
+  ],
+  "provenance": {
+    "attributes": {
+      "boundaryContractCount": 0,
+      "callCoverage": {
+        "drawn": 1,
+        "excludedByEdgeCap": 0,
+        "excludedByEntityCap": 0,
+        "inTree": 1,
+        "outside": 1,
+        "undetermined": 0,
+        "unresolved": 0
+      },
+      "callEdgeCount": 2,
+      "complete": true,
+      "entityCount": 3,
+      "extractedAt": "<volatile>",
+      "fragility": {
+        "level": "medium",
+        "risk_factors": [
+          "Low documentation coverage (0%)"
+        ],
+        "score": 0.41050001978874207
+      },
+      "partialAnalysisCount": 0,
+      "production": {
+        "doc_coverage": 0.0,
+        "entities": 3,
+        "risk_index": {
+          "components": {
+            "complexity": 0.012500000186264515,
+            "coupling": 0.125,
+            "cycles": 0.0,
+            "documentation": 1.0
+          },
+          "level": "medium",
+          "risk_factors": [
+            "documentation at 1.00 of 1.00"
+          ],
+          "score": 0.28562501072883606
+        }
+      },
+      "reportVersion": "<volatile>",
+      "riskIndex": {
+        "components": {
+          "complexity": 0.012500000186264515,
+          "coupling": 0.125,
+          "cycles": 0.0,
+          "documentation": 1.0
+        },
+        "level": "medium",
+        "risk_factors": [
+          "documentation at 1.00 of 1.00"
+        ],
+        "score": 0.28562501072883606
+      },
+      "schemaVersion": "muundo/graph@1",
+      "shownBoundaryContractCount": 0,
+      "shownCallEdgeLimit": 2000,
+      "shownEntityCount": 3,
+      "skippedFileCount": 0
+    },
+    "producer": "muundo",
+    "snapshotId": "<volatile>",
+    "source": "demo"
+  }
+}

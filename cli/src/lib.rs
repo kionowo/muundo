@@ -2393,6 +2393,34 @@ struct GraphOutput<'a> {
     report: &'a AnalysisReport,
 }
 
+/// The budgets of `analyze --graph`: the defaults of the projection, each one
+/// replaced by its variable where that is set, and the tree the units are found
+/// in. `None` when no graph was asked for, and then no variable is read.
+///
+/// A variable that is not a positive integer is refused, as
+/// `MUUNDO_MAX_FILE_SIZE` is: a zero would cut the picture to nothing.
+fn graph_options_when_asked(
+    graph: bool,
+    root: &std::path::Path,
+) -> Result<Option<muundo_core::viz::graph::ProjectionOptions>, Failure> {
+    if !graph {
+        return Ok(None);
+    }
+    let defaults = muundo_core::viz::graph::ProjectionOptions::default();
+    let budget = |key: &str, default: usize| {
+        strict_env_usize(key, default, 1).map_err(configuration_refused)
+    };
+    Ok(Some(muundo_core::viz::graph::ProjectionOptions {
+        max_entities: budget("MUUNDO_GRAPH_MAX_ENTITIES", defaults.max_entities)?,
+        max_call_edges: budget("MUUNDO_GRAPH_MAX_CALLS", defaults.max_call_edges)?,
+        max_boundary_contracts: budget(
+            "MUUNDO_GRAPH_MAX_CONTRACTS",
+            defaults.max_boundary_contracts,
+        )?,
+        root: Some(root.to_path_buf()),
+    }))
+}
+
 /// Run `muundo analyze` and write what the caller asked for.
 ///
 /// Every flag is validated before the walk starts: a misspelled output format
@@ -2436,6 +2464,9 @@ fn handle_analyze(args: AnalyzeArgs) -> Result<(), Failure> {
             typescript_lib: args.typescript_lib.clone(),
         },
     )?;
+    // The graph's budgets are read before the walk for the same reason: a
+    // variable that is not a number must not cost the caller an analysis.
+    let graph_options = graph_options_when_asked(args.graph, &options.root)?;
     let LastAnswer::Kept(reuse) =
         the_last_answer(&args, &options, view_spec.is_none(), output_format)?
     else {
@@ -2443,8 +2474,8 @@ fn handle_analyze(args: AnalyzeArgs) -> Result<(), Failure> {
     };
     let report = analyze_with_cache(&options)?;
     let complete = report.is_complete();
-    if args.graph {
-        let projection = muundo_core::viz::graph::project(&report);
+    if let Some(graph_options) = &graph_options {
+        let projection = muundo_core::viz::graph::project_with_options(&report, graph_options);
         let output = GraphOutput {
             graph: projection,
             report: &report,

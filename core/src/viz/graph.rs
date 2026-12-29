@@ -3,10 +3,13 @@
 //! The projection exposes facts already present in a report. It does not run
 //! analysis, choose a layout, or turn unresolved calls into relationships.
 
+use super::identity::{entity_key, enum_text};
+use super::levels::{self, GraphLevel, Placement};
 use crate::{AnalysisReport, BoundaryContract, CallEdge, Entity};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 const PRODUCER: &str = "muundo";
 const SCHEMA_VERSION: &str = "muundo/graph@1";
@@ -20,6 +23,10 @@ pub struct ProjectionOptions {
     pub max_call_edges: usize,
     /// Maximum number of boundary contracts emitted as graph nodes.
     pub max_boundary_contracts: usize,
+    /// The tree the report was made from. Its manifests name the units the
+    /// graph groups files into; without it every file falls back to the first
+    /// segment of its path.
+    pub root: Option<PathBuf>,
 }
 
 impl Default for ProjectionOptions {
@@ -31,6 +38,7 @@ impl Default for ProjectionOptions {
             max_entities: 500,
             max_call_edges: 2_000,
             max_boundary_contracts: 500,
+            root: None,
         }
     }
 }
@@ -47,6 +55,10 @@ pub struct Graph {
     pub edges: Vec<Edge>,
     /// Evidence describing the report and projection that produced this graph.
     pub provenance: Provenance,
+    /// The unit, file and entity levels, coarse to fine. The entity level
+    /// carries only its cut: its nodes and edges are `nodes` and `edges` above.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<GraphLevel>,
 }
 
 /// A graph node representing a reported entity or boundary contract.
@@ -63,6 +75,9 @@ pub struct Node {
     pub attributes: Value,
     /// Evidence shared by this node and the graph that contains it.
     pub provenance: Provenance,
+    /// The file node that holds this entity. Absent on a contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
 }
 
 /// A graph edge representing a resolved call reported by Muundo.
@@ -112,7 +127,14 @@ pub fn project_with_options(report: &AnalysisReport, options: &ProjectionOptions
         selected.iter().map(|entity| entity_key(entity)).collect();
     let call_coverage = call_coverage(report, &selected_names, options);
     let call_stats = call_stats(report);
-    let provenance = provenance(report, options, &call_coverage);
+    let placement = Placement::new(report, options.root.as_deref());
+    let levels = levels::build(&placement, report, selected.len());
+    let provenance = provenance(
+        report,
+        options,
+        &call_coverage,
+        Some(levels::summary(&levels, call_coverage.drawn)),
+    );
     let mut nodes: Vec<Node> = selected
         .iter()
         .map(|entity| {
@@ -124,8 +146,37 @@ pub fn project_with_options(report: &AnalysisReport, options: &ProjectionOptions
             )
         })
         .collect();
-    let mut edges = Vec::new();
+    let edges = call_edges(report, &selected_names, options, &provenance);
+    nodes.extend(contract_nodes(report, options, &provenance));
 
+    Graph {
+        id: graph_id(report),
+        nodes,
+        edges,
+        provenance,
+        levels,
+    }
+}
+
+/// The graph's identity: the snapshot of the report, else its repository.
+pub(super) fn graph_id(report: &AnalysisReport) -> String {
+    format!(
+        "muundo:{}",
+        report
+            .snapshot_id
+            .as_deref()
+            .unwrap_or(&report.repository_name)
+    )
+}
+
+/// The resolved calls whose two ends are selected entities, up to the cap.
+fn call_edges(
+    report: &AnalysisReport,
+    selected_names: &BTreeSet<String>,
+    options: &ProjectionOptions,
+    provenance: &Provenance,
+) -> Vec<Edge> {
+    let mut edges = Vec::new();
     for (index, call) in report.call_edges.iter().enumerate() {
         if edges.len() >= options.max_call_edges {
             break;
@@ -133,31 +184,25 @@ pub fn project_with_options(report: &AnalysisReport, options: &ProjectionOptions
         let source = format!("entity:{}", call.caller);
         let target = format!("entity:{}", call.callee);
         if selected_names.contains(&call.caller) && selected_names.contains(&call.callee) {
-            edges.push(call_edge(index, call, source, target, &provenance));
+            edges.push(call_edge(index, call, source, target, provenance));
         }
     }
+    edges
+}
 
-    for (index, contract) in report
+/// The boundary contracts that fit the cap, one node each.
+fn contract_nodes(
+    report: &AnalysisReport,
+    options: &ProjectionOptions,
+    provenance: &Provenance,
+) -> Vec<Node> {
+    report
         .boundary_contracts
         .iter()
         .take(options.max_boundary_contracts)
         .enumerate()
-    {
-        nodes.push(contract_node(index, contract, &provenance));
-    }
-
-    Graph {
-        id: format!(
-            "muundo:{}",
-            report
-                .snapshot_id
-                .as_deref()
-                .unwrap_or(&report.repository_name)
-        ),
-        nodes,
-        edges,
-        provenance,
-    }
+        .map(|(index, contract)| contract_node(index, contract, provenance))
+        .collect()
 }
 
 /// The evidence block every node and edge carries.
@@ -165,16 +210,16 @@ pub fn project_with_options(report: &AnalysisReport, options: &ProjectionOptions
 /// The counts are the report's OWN totals, beside the limits this projection
 /// applied — `entityCount` against `shownEntityCount`. A graph that shows 500
 /// of 4 000 entities says so, rather than looking complete.
-fn provenance(
+///
+/// `levels` says what each level of the graph shows of what the report has;
+/// a graph with no levels leaves it out.
+pub(super) fn provenance(
     report: &AnalysisReport,
     options: &ProjectionOptions,
     call_coverage: &CallCoverage,
+    levels: Option<Value>,
 ) -> Provenance {
-    Provenance {
-        producer: PRODUCER,
-        snapshot_id: report.snapshot_id.clone(),
-        source: report.repository_name.clone(),
-        attributes: json!({
+    let mut attributes = json!({
             "schemaVersion": SCHEMA_VERSION,
             "reportVersion": report.version,
             "extractedAt": report.extracted_at,
@@ -199,15 +244,24 @@ fn provenance(
             "fragility": report.fragility,
             "riskIndex": report.risk_index,
             "production": report.production,
-        }),
+    });
+    if let (Some(levels), Some(map)) = (levels, attributes.as_object_mut()) {
+        map.insert("levels".into(), levels);
+    }
+    Provenance {
+        producer: PRODUCER,
+        snapshot_id: report.snapshot_id.clone(),
+        source: report.repository_name.clone(),
+        attributes,
     }
 }
 
 /// Counts calls by their resolution and by whether this projection can draw them.
 /// What became of every call in the report, and how many the picture draws.
 #[derive(Default)]
-struct CallCoverage {
-    drawn: usize,
+pub(super) struct CallCoverage {
+    /// Calls the graph draws as edges.
+    pub(super) drawn: usize,
     in_tree: usize,
     outside: usize,
     undetermined: usize,
@@ -217,7 +271,7 @@ struct CallCoverage {
 }
 
 /// Count the report's calls once, by answer and by whether the graph draws it.
-fn call_coverage(
+pub(super) fn call_coverage(
     report: &AnalysisReport,
     selected_names: &BTreeSet<String>,
     options: &ProjectionOptions,
@@ -273,7 +327,7 @@ fn count_drawn_call(
 /// How many calls reach one entity and leave it, split by the answer each
 /// carries.
 #[derive(Default)]
-struct CallStats {
+pub(super) struct CallStats {
     incoming: usize,
     outgoing: usize,
     incoming_by_resolution: BTreeMap<String, usize>,
@@ -282,7 +336,7 @@ struct CallStats {
 
 /// The in and out counts for every entity the report names, keyed by its
 /// qualified name.
-fn call_stats(report: &AnalysisReport) -> BTreeMap<String, CallStats> {
+pub(super) fn call_stats(report: &AnalysisReport) -> BTreeMap<String, CallStats> {
     let mut stats = BTreeMap::<String, CallStats>::new();
 
     for call in &report.call_edges {
@@ -307,7 +361,7 @@ fn call_stats(report: &AnalysisReport) -> BTreeMap<String, CallStats> {
 
 /// One reported entity as a node, labelled by its qualified name - or by its
 /// bare name where it has none.
-fn entity_node(
+pub(super) fn entity_node(
     entity: &Entity,
     report: &AnalysisReport,
     provenance: &Provenance,
@@ -353,6 +407,7 @@ fn entity_node(
             "metadata": entity.metadata,
         }),
         provenance: provenance.clone(),
+        parent_id: Some(format!("file:{}", entity.file_path)),
     }
 }
 
@@ -371,13 +426,14 @@ fn contract_node(index: usize, contract: &BoundaryContract, provenance: &Provena
             "lineNumber": contract.line_number,
         }),
         provenance: provenance.clone(),
+        parent_id: None,
     }
 }
 
 /// One resolved call as an edge, carrying how it was resolved: its
 /// `resolution`, the rule that placed it, the server that proved it where one
 /// did, and the name the source wrote where resolution replaced it.
-fn call_edge(
+pub(super) fn call_edge(
     index: usize,
     call: &CallEdge,
     source: String,
@@ -399,29 +455,6 @@ fn call_edge(
         }),
         provenance: provenance.clone(),
     }
-}
-
-/// An entity's identity in the graph: its qualified name, or its file, line
-/// and name where it has none — two entities must not collide on one node.
-fn entity_key(entity: &Entity) -> String {
-    if entity.qualified_name.is_empty() {
-        format!(
-            "{}:{}:{}",
-            entity.file_path, entity.line_number, entity.name
-        )
-    } else {
-        entity.qualified_name.clone()
-    }
-}
-
-/// An enum's own serialised spelling, so a node's `kind` reads the way the
-/// report writes it. `"unknown"` for a value that does not serialise to a
-/// string, which names the gap rather than guessing at it.
-fn enum_text(value: &impl Serialize) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "unknown".into())
 }
 
 /// What a contract node is labelled with: its method and value together where

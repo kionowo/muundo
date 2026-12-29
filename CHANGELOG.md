@@ -5,6 +5,23 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
+## Unreleased
+
+`analyze --graph` now says what the entities belong to. `graph.levels` adds a
+`unit` level (a directory with a build manifest: a Cargo, npm or Go package, a
+Python project; else the first path segment) and a `file` level, both whole, with
+the calls between groups counted in each edge's `weight`; the `entity` level is
+the `nodes` and `edges` it has always had, and says how much of the report it
+shows. Each entity node gains `parentId`, the file node that holds it, and
+`provenance.attributes.levels` lists the levels. `muundo/graph@1` only grows:
+nothing a reader had is changed. The three caps of the entity level are now set
+by `MUUNDO_GRAPH_MAX_ENTITIES` (500), `MUUNDO_GRAPH_MAX_CALLS` (2 000) and
+`MUUNDO_GRAPH_MAX_CONTRACTS` (500); a value that is not a positive integer is
+refused with exit `2`. `muundo-core` gains `viz::slice::project_entity_slice`
+(one unit, with the entities across its edge marked) and `viz::describe::describe`
+(evidence for an entity, a file, a unit or an aggregated edge, read from the
+report).
+
 ## 0.1.2 — 2026-12-28
 
 The first analysis of a tree no longer holds every call's answer until the end

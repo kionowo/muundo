@@ -15,6 +15,7 @@ mod architecture;
 mod asking;
 mod diff;
 mod examples;
+mod graph_budgets;
 mod query;
 mod refusals;
 mod snapshot;
