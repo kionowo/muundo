@@ -300,11 +300,8 @@ fn the_routes_answer_from_the_report() {
         .iter()
         .filter_map(|node| node["label"].as_str())
         .collect();
-    for name in ["::run", "::step"] {
-        assert!(
-            labels.iter().any(|l| l.ends_with(name)),
-            "{name}: {labels:?}"
-        );
+    for name in ["run", "step"] {
+        assert!(labels.contains(&name), "{name}: {labels:?}");
     }
 
     let node = slice["nodes"][0]["id"].as_str().unwrap();
@@ -348,4 +345,35 @@ fn an_interrupt_stops_the_server() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(TcpStream::connect(served.address).is_err());
+}
+
+/// A name defined twice in a file is one node: a graph with a repeated
+/// identifier is not drawn at all.
+#[test]
+fn a_name_defined_twice_is_one_node() {
+    let dir = std::env::temp_dir().join(format!("muundo-view-twice-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a tree");
+    std::fs::write(
+        dir.join("twice.py"),
+        "def again():\n    return 1\n\n\ndef again():\n    return 2\n",
+    )
+    .expect("a source file");
+    let out = dir.join("page.html");
+    let written = Command::new(BIN)
+        .args(["view", "--no-parse-cache", "--root"])
+        .arg(&dir)
+        .arg("--out")
+        .arg(&out)
+        .env("MUUNDO_NO_BROWSER", "1")
+        .output()
+        .expect("muundo runs");
+    assert!(written.status.success(), "{written:?}");
+    let page = std::fs::read_to_string(&out).expect("a page");
+    let nodes = page
+        .matches("\"id\":\"entity:twice.py::again\",\"kind\"")
+        .count();
+    assert_eq!(nodes, 1);
+    // The drawing carries the name; the path is not repeated in it.
+    assert!(page.contains("\"label\":\"again\""));
+    std::fs::remove_dir_all(&dir).expect("cleaned up");
 }

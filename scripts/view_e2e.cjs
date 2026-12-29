@@ -57,10 +57,11 @@ async function walk(browser, url) {
 
   const drawn = () => page.waitForFunction(() => /\d+ nodes, \d+ edges$/.test(document.querySelector(".status")?.textContent ?? ""));
   const trail = () => page.locator(".elili nav button").allTextContents();
-  const panel = page.locator(".elili aside > div").first();
-  const select = async (text) => {
-    await page.fill(".elili input[type=search]", text);
-    await page.locator(".elili .results button", { hasText: text }).first().click();
+  const panel = page.locator(".elili aside .details > div").first();
+  // `shown` is what the result reads, when the query names a path.
+  const select = async (query, shown = query) => {
+    await page.fill(".elili input[type=search]", query);
+    await page.locator(".elili .results button", { hasText: shown }).first().click();
     await panel.locator("dt").first().waitFor();
   };
   const goDown = async () => {
@@ -81,7 +82,7 @@ async function walk(browser, url) {
   await goDown();
   assert.deepStrictEqual(await trail(), ["Units", "app", "main.py"]);
 
-  await select("main.py::run");
+  await select("main.py::run", "run");
   const evidence = await panel.textContent();
   assert.match(evidence, /Calls/);
   assert.match(evidence, /app\/main\.py/);

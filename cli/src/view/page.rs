@@ -97,7 +97,14 @@ pub(super) fn leveled(report: &AnalysisReport, options: &ProjectionOptions) -> V
 /// viewer draws: the evidence carries the rest.
 pub(super) fn model(id: &str, graph: &Value) -> Value {
     let elements = |kind: &str| graph[kind].as_array().cloned().unwrap_or_default();
-    let nodes: Vec<Value> = elements("nodes").iter().map(node).collect();
+    // Two definitions of one name in one file share an identifier, which a
+    // graph cannot hold twice: they are drawn as one node.
+    let mut seen = std::collections::HashSet::new();
+    let nodes: Vec<Value> = elements("nodes")
+        .iter()
+        .filter(|found| seen.insert(found["id"].as_str().unwrap_or_default().to_owned()))
+        .map(node)
+        .collect();
     let edges: Vec<Value> = elements("edges").iter().map(edge).collect();
     json!({ "id": id, "nodes": nodes, "edges": edges })
 }
@@ -111,10 +118,44 @@ fn node(node: &Value) -> Value {
             out.insert("label".into(), json!(name));
         }
     }
+    // An entity is labelled by `path::name`; the name is what fits a drawing,
+    // and the evidence gives the place.
+    if node["id"]
+        .as_str()
+        .is_some_and(|id| id.starts_with("entity:"))
+    {
+        if let Some((path, name)) = node["label"].as_str().and_then(|l| l.split_once("::")) {
+            if path.contains('.') {
+                out.insert("label".into(), json!(name));
+            }
+        }
+    }
+    let mut attributes = Map::new();
     if node["attributes"]["nonProduction"] == true {
-        out.insert("attributes".into(), json!({ "test": true }));
+        attributes.insert("test".into(), json!(true));
+    }
+    if let Some(folder) = folder(node) {
+        attributes.insert("group".into(), json!(folder));
+    }
+    if !attributes.is_empty() {
+        out.insert("attributes".into(), Value::Object(attributes));
     }
     Value::Object(out)
+}
+
+/// The folder of a file or of an entity's file, cut to three levels: what the
+/// viewer can colour by when one unit holds most of a tree.
+fn folder(node: &Value) -> Option<String> {
+    let id = node["id"].as_str()?;
+    let path = id
+        .strip_prefix("file:")
+        .or_else(|| id.strip_prefix("entity:")?.split("::").next())?;
+    let parts: Vec<&str> = path.split('/').collect();
+    let folders = &parts[..parts.len().saturating_sub(1)];
+    Some(match folders.len() {
+        0 => ".".to_owned(),
+        deep => folders[..deep.min(3)].join("/"),
+    })
 }
 
 /// An edge with its weight and how it was resolved.
