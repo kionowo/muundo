@@ -10,7 +10,7 @@ reachability. No language server, no build, no network — it reads the files.
 
 - **[Getting started](GETTING-STARTED.md)** — install it, analyse a tree from
   Python, then from the shell, and verify what the analysis read
-- **[Explore the code graph](VIEW-GRAPH.md)** — navigate the real Elili graph,
+- **[Explore the code graph](VIEW-GRAPH.md)** — navigate the real Muundo self-graph,
   or generate an interactive map of your own project
 - **[Reference](REFERENCE.md)** — the fifteen grammars, every field of a
   report, every subcommand, the HTTP API and the limits that keep it safe

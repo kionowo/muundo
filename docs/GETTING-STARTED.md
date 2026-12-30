@@ -104,7 +104,7 @@ muundo view --root . --out view.html
 
 The first command serves the graph locally; the second saves an offline HTML
 page. Use WebGL 2 and treat the export as source code, since it includes source
-excerpts. [Explore the real Elili example and learn the controls](VIEW-GRAPH.md).
+excerpts. [Explore the real Muundo self-graph and learn the controls](VIEW-GRAPH.md).
 
 ## 4. Verify what an analysis read
 
