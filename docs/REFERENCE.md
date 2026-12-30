@@ -2532,8 +2532,10 @@ other limits, and there is no option for them:
 | `MUUNDO_GRAPH_MAX_CONTRACTS` | 500 | Boundary contracts drawn as nodes |
 
 A value that is not a positive integer is refused (exit `2`) before the walk.
-They are read only with `--graph`. What a cap leaves out is counted, as before,
-in `callCoverage` and `levels`.
+They are read only with `--graph` and by `muundo view`. What a cap leaves out is
+counted, as before, in `callCoverage` and `levels`. Two definitions of one name
+in one file share an identifier: the graph holds it as one node, and
+`provenance.attributes.repeatedEntityCount` says how many were folded.
 
 `--graph` cannot be combined with `--fields`, which deliberately leaves report
 families out, and a report written this way is analysed afresh each time — see
@@ -2553,6 +2555,21 @@ and one option of its own.
 muundo view --root .                  # serve it until Ctrl-C
 muundo view --root . --out view.html  # write one page to keep or send
 ```
+
+**In the page:**
+
+- The breadcrumb and `Backspace` go back up. Search finds a name at any level;
+  `Enter` opens the first result.
+- A selection colours what it calls and what calls it apart, each of which can
+  be switched off; *Only linked* hides the rest.
+- *Browse by folder* shows the files of a unit one folder at a time, with one
+  bubble per subfolder and a grey `↗` bubble per outside folder linked with it.
+- *Colour by group* colours files by folder; *Hide unlinked* drops those no
+  drawn call reaches or leaves; *Center on click* follows the selection.
+
+The unit named after the root holds the files no other unit does. A large tree
+takes what its analysis takes, and its first view can weigh tens of megabytes.
+The entities of a unit are asked for when one of its files is opened.
 
 **Without `--out`** it listens on `127.0.0.1`, on a free port, prints the
 address and tries to open it in a browser. Set `MUUNDO_NO_BROWSER` to any value

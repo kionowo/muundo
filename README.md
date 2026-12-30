@@ -106,6 +106,16 @@ callers, its subtypes, the files that import it, and the files to read again. `-
 analysis and redoes it only when a file has changed. `muundo install claude`
 (or `codex`) tells your agent the muundo MCP server is there.
 
+## See the code graph
+
+```bash
+muundo view --root .                  # in a browser, until Ctrl-C
+muundo view --root . --out view.html  # one self-contained page
+```
+
+Units first, then files, then functions, with a search and the evidence of each
+element. See [`muundo view`](docs/REFERENCE.md#muundo-view).
+
 ## Check the code against the architecture you declared
 
 ```sh

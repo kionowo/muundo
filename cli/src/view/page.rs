@@ -136,8 +136,8 @@ fn node(node: &Value) -> Value {
     Value::Object(out)
 }
 
-/// The folder of a file or of an entity's file, cut to three levels: what the
-/// viewer can colour by when one unit holds most of a tree.
+/// The folder of a file or of an entity's file: what the viewer browses and
+/// colours by.
 fn folder(node: &Value) -> Option<String> {
     let id = node["id"].as_str()?;
     let path = id
@@ -145,9 +145,10 @@ fn folder(node: &Value) -> Option<String> {
         .or_else(|| id.strip_prefix("entity:")?.split("::").next())?;
     let parts: Vec<&str> = path.split('/').collect();
     let folders = &parts[..parts.len().saturating_sub(1)];
-    Some(match folders.len() {
-        0 => ".".to_owned(),
-        deep => folders[..deep.min(3)].join("/"),
+    Some(if folders.is_empty() {
+        ".".to_owned()
+    } else {
+        folders.join("/")
     })
 }
 
