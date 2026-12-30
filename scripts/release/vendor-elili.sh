@@ -23,28 +23,6 @@ cp "$work/elili/packages/view/dist/elili-view.min.js" "$assets/"
   echo "commit $(git -C "$work/elili" rev-parse HEAD)"
 } >"$assets/VERSION"
 
-# The notices of exactly what the bundle holds, as the bundler reports it.
-cat >"$work/notices.mjs" <<'JS'
-import { build } from "esbuild";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
-const result = await build({ entryPoints: ["packages/view/src/standalone.ts"], bundle: true, write: false, metafile: true });
-const packages = new Set();
-for (const input of Object.keys(result.metafile.inputs)) {
-  const match = input.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);
-  if (match) packages.add(match[1]);
-}
-console.log("# Third-party notices\n\nWhat `elili-view.min.js` holds, besides Elili itself (Apache-2.0).");
-for (const folder of [...packages].sort()) {
-  const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
-  if (manifest.name.startsWith("elili-")) continue;
-  console.log(`\n## ${manifest.name} ${manifest.version} (${manifest.license})\n`);
-  const file = readdirSync(folder).find((name) => /^licen[cs]e/i.test(name));
-  const author = typeof manifest.author === "string" ? manifest.author : (manifest.author?.name ?? "its authors");
-  console.log(file && existsSync(join(folder, file)) ? "```text\n" + readFileSync(join(folder, file), "utf8").trim() + "\n```" : `By ${author}; the package ships no licence file.`);
-}
-JS
-cp "$work/notices.mjs" "$work/elili/notices.mjs"
-(cd "$work/elili" && node notices.mjs) >"$assets/THIRD_PARTY.md"
+# Elili's build writes the notices of exactly what the bundle holds.
+cp "$work/elili/packages/view/THIRD_PARTY.md" "$assets/"
 echo "vendored: $(cat "$assets/VERSION" | tr '\n' ' ')"

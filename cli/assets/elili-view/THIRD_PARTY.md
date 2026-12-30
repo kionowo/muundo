@@ -1,6 +1,6 @@
 # Third-party notices
 
-What `elili-view.min.js` holds, besides Elili itself (Apache-2.0).
+What `elili-view.min.js` holds, besides Elili itself (Apache-2.0). Written by the build.
 
 ## events 3.3.0 (MIT)
 
