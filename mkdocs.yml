@@ -36,6 +36,7 @@ nav:
 
   - Start here:
       - Getting started: GETTING-STARTED.md
+      - Explore the code graph: VIEW-GRAPH.md
       - Examples: EXAMPLES.md
       - Reference: REFERENCE.md
       - What has been measured: MEASUREMENTS.md

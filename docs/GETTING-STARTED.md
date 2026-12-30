@@ -90,8 +90,21 @@ That prints the version and the language names this build accepts. Then:
 muundo analyze --root ./src --languages rust,python
 ```
 
-Every subcommand answers a single JSON object with `ok` and either `data` or an
+Analysis and query subcommands answer a single JSON object with `ok` and either `data` or an
 error, so it pipes into `jq` without a mode flag.
+
+### See the graph in a browser
+
+Muundo 0.2.0 adds a visual way to explore units, files, entities and their calls:
+
+~~~sh
+muundo view --root .
+muundo view --root . --out view.html
+~~~
+
+The first command serves the graph locally; the second saves an offline HTML
+page. Use WebGL 2 and treat the export as source code, since it includes source
+excerpts. [Explore the real Elili example and learn the controls](VIEW-GRAPH.md).
 
 ## 4. Verify what an analysis read
 
