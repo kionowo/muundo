@@ -143,7 +143,7 @@ or deprecated.
 | crates.io | secret `CARGO_REGISTRY_TOKEN`, a token scoped to publishing |
 | PyPI `muundo` | no secret: a *trusted publisher* on the project naming this repository, the workflow `release.yml` and the environment `release` |
 | PyPI `muundo-client` | no secret: a *trusted publisher* on the project naming this repository, the workflow `pypi-client.yml` and the environment `release` |
-| npm `@muundo/client` | the npm organisation `muundo`, and secret `NPM_TOKEN`: a granular token with read and write on the scope `@muundo`, allowed to publish without a one-time code, valid 90 days at most (renew it before a release) |
+| npm `@muundo/client` | the npm organisation `muundo`, and secret `NPM_TOKEN`: a granular token with read and write on the scope `@muundo`, allowed to publish without a one-time code, valid 90 days at most (renew it before a release). npm plans to stop such tokens from publishing in early 2027: move to a trusted publisher, below |
 | NuGet `Muundo.Client` | no secret: a *trusted publishing* policy on nuget.org (owner Kionowo) naming this repository, the workflow `release.yml` and the environment `release`, for `Muundo.Client`; the job trades its OIDC token for a key that lives about an hour (`NuGet/login`, user `kionowo`) |
 | Maven Central `dev.muundo` | the namespace `dev.muundo` verified on central.sonatype.com (a DNS TXT record on `muundo.dev`); secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (a Central user token), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (its public key on a keyserver) |
 | Go | nothing: the workflow pushes the tag `sdks/go/vX.Y.Z` and asks the module proxy for it |
@@ -170,6 +170,21 @@ instead: *pypi-client* → *Run workflow*, **with the tag selected as the
 branch/tag** and `publish` ticked (from a branch it refuses to publish);
 *Update Homebrew tap* → *Run workflow* on the tag (the `tag` input defaults
 to it).
+
+### npm without a token
+
+npm drops a trusted publisher that has not published within two days of its
+creation, so create it when a release is ready to be tagged, not before. As an
+owner of the package, with npm 11.15 or later:
+
+    npm login
+    npm trust github @muundo/client --repo kionowo/muundo --file release.yml --env release --allow-publish
+
+npm asks for a second factor. The workflow needs no change: npm uses the
+trusted publisher first and `NPM_TOKEN` only if that fails. Once a release has
+gone out this way (`npm trust list @muundo/client`), delete the secret and its
+line in `release.yml`, revoke the token, and in the package's settings choose
+*Require two-factor authentication and disallow tokens*.
 
 ## Two PyPI projects, two workflows
 
