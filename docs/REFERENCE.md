@@ -2548,7 +2548,7 @@ families out, and a report written this way is analysed afresh each time — see
 in a browser: the units first, then the files of a unit, then the entities of a
 file. A click on a node or an edge shows its evidence, read from the report; a
 search box finds a node by name. The command analyses the tree as `analyze`
-does, with the same parse and report caches, and takes `--root`, `--languages`
+does, through the same parse cache, and takes `--root`, `--languages`
 and one option of its own.
 
 ```bash
@@ -2562,6 +2562,9 @@ muundo view --root . --out view.html  # write one page to keep or send
   `Enter` opens the first result.
 - A selection colours what it calls and what calls it apart, each of which can
   be switched off; *Only linked* hides the rest.
+- A line can stand for several calls. Selecting it lists each of them, in both
+  directions, with its place and how it was resolved; a line between files or
+  units lists its first 50 calls and says how many there are.
 - *Browse by folder* shows the files of a unit one folder at a time, with one
   bubble per subfolder and a grey `↗` bubble per outside folder linked with it.
 - *Colour by group* colours files by folder; *Hide unlinked* drops those no
@@ -2592,12 +2595,16 @@ network: the viewer, the graph and the evidence of every element it draws.
 **The page holds excerpts of the source: share it as you would the source.**
 
 The entity budgets of [`--graph`](#budgets) apply. What they leave out is said
-in the page's banner. A served page still loads every unit's entities on
-demand, within the same budget per unit; a written page only holds what the
-budget kept of the whole tree.
+at the top of the page, which opens on a click. A served page still loads every
+unit's entities on demand, within the same budget per unit; a written page only
+holds what the budget kept of the whole tree.
 
-The viewer is embedded in the binary at a fixed version. The licences of what
-it holds are in every page's source.
+The page shows what the report says, and proves nothing by itself: to check that
+a report still describes a tree, use `muundo verify`.
+
+The viewer is [Elili](https://github.com/kionowo/elili), embedded in the binary at
+a fixed version, which `cli/assets/elili-view/VERSION` names. The licences of
+what it holds are in every page's source.
 
 ### Exit codes
 

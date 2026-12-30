@@ -9,16 +9,6 @@ same tag.
 
 ### Added
 
-`muundo view` shows that graph in a browser, level by level (units, files,
-entities), with the evidence of each node and edge. Without `--out` it serves
-it on `127.0.0.1` behind a token drawn for the run, until Ctrl-C; with
-`--out FILE` it writes one self-contained page, which holds excerpts of the
-source. It takes `--root` and `--languages` as `analyze` does, the
-`MUUNDO_GRAPH_*` budgets apply, and `MUUNDO_NO_BROWSER` keeps it from opening a
-browser. The page browses the files of a unit folder by folder, filters and
-colours them, separates what a selection calls from what calls it, and lists
-what the drawing leaves out.
-
 `analyze --graph` now says what the entities belong to. `graph.levels` adds a
 `unit` level (a directory with a build manifest: a Cargo, npm or Go package, a
 Python project; else the first path segment) and a `file` level, both whole, with
@@ -30,9 +20,21 @@ nothing a reader had is changed. The three caps of the entity level are now set
 by `MUUNDO_GRAPH_MAX_ENTITIES` (500), `MUUNDO_GRAPH_MAX_CALLS` (2 000) and
 `MUUNDO_GRAPH_MAX_CONTRACTS` (500); a value that is not a positive integer is
 refused with exit `2`. `muundo-core` gains `viz::slice::project_entity_slice`
-(one unit, with the entities across its edge marked) and `viz::describe::describe`
-(evidence for an entity, a file, a unit or an aggregated edge, read from the
-report).
+(one unit, with the entities across its edge marked), `viz::describe::describe`
+(evidence for an entity, a file, a unit, a call or an aggregated edge, read from
+the report) and `viz::describe::Describer`, which indexes the report to describe
+many elements.
+
+`muundo view` shows that graph in a browser, level by level (units, files,
+entities), with the evidence of each node and edge. Without `--out` it serves
+it on `127.0.0.1` behind a token drawn for the run, until Ctrl-C; with
+`--out FILE` it writes one self-contained page, which holds excerpts of the
+source. It takes `--root` and `--languages` as `analyze` does, the
+`MUUNDO_GRAPH_*` budgets apply, and `MUUNDO_NO_BROWSER` keeps it from opening a
+browser. The page browses the files of a unit folder by folder, filters and
+colours them, separates what a selection calls from what calls it, and lists
+what the drawing leaves out. The viewer is
+[Elili](https://github.com/kionowo/elili) 0.1.0, embedded in the binary.
 
 ### Fixed
 

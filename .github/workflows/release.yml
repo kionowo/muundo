@@ -103,7 +103,11 @@ jobs:
       - name: Install cargo-about
         run: cargo install cargo-about --version 0.9.3 --features cli --locked
       - name: List the licences
-        run: cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md
+        run: |
+          cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md
+          # The viewer in `muundo` is JavaScript, which cargo does not see.
+          printf '\n' >> THIRD-PARTY-LICENSES.md
+          cat cli/assets/elili-view/THIRD_PARTY.md >> THIRD-PARTY-LICENSES.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: third-party-licenses

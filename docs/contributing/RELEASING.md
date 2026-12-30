@@ -254,6 +254,17 @@ which a change to the root must update in step:
 | Go module | `sdks/go`, beside `go.mod` |
 | the release archives | `scripts/release/archive.py` |
 
+## The embedded viewer
+
+`muundo view` carries [Elili](https://github.com/kionowo/elili), built elsewhere
+and committed under `cli/assets/elili-view/`. To move to another release:
+
+    scripts/release/vendor-elili.sh v0.1.0
+
+It rebuilds the viewer from that tag and rewrites its version, checksum and
+notices; a test compares the checksum. The `third-party` job adds those notices
+to the licences of the crates.
+
 ## Third-party licences
 
 Each archive carries `NOTICE` and `THIRD-PARTY-LICENSES.md` beside `LICENSE`: every crate
