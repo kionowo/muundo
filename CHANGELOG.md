@@ -5,6 +5,13 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
+## Unreleased
+
+### Fixed
+
+- `muundo view`: on a machine without WebGL, a search no longer replaces the
+  message that says so. The viewer is Elili 0.1.1.
+
 ## 0.2.0 — 2026-12-30
 
 ### Added
