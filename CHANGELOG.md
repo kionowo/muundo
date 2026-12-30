@@ -5,13 +5,9 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
-## Unreleased
+## 0.2.0 — 2026-12-30
 
-### Fixed
-
-- A graph no longer holds two nodes of one identifier when a file defines a
-  name twice: it is one node, counted once, and
-  `provenance.attributes.repeatedEntityCount` says how many were folded.
+### Added
 
 `muundo view` shows that graph in a browser, level by level (units, files,
 entities), with the evidence of each node and edge. Without `--out` it serves
@@ -37,6 +33,12 @@ refused with exit `2`. `muundo-core` gains `viz::slice::project_entity_slice`
 (one unit, with the entities across its edge marked) and `viz::describe::describe`
 (evidence for an entity, a file, a unit or an aggregated edge, read from the
 report).
+
+### Fixed
+
+- A graph no longer holds two nodes of one identifier when a file defines a
+  name twice: it is one node, counted once, and
+  `provenance.attributes.repeatedEntityCount` says how many were folded.
 
 ## 0.1.2 — 2026-12-28
 

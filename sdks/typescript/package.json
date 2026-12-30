@@ -1,6 +1,6 @@
 {
   "name": "@muundo/client",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Thin HTTP client for the muundo analysis server (muundo-server)",
   "keywords": ["muundo", "code-analysis", "static-analysis", "call-graph", "client"],
   "homepage": "https://muundo.dev",

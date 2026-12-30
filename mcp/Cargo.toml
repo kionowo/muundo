@@ -18,7 +18,7 @@ path = "src/main.rs"
 # from the registry, so a path-only dependency makes the crate unpublishable.
 # The MCP server links the engine directly and reuses its containment, limits
 # and recursion guards — it re-implements none of them.
-muundo-core = { path = "../core", version = "0.1.2" }
+muundo-core = { path = "../core", version = "0.2.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The input loop stays responsive while analyses run in bounded worker tasks,

@@ -21,7 +21,7 @@ path = "src/main.rs"
 # `version` alongside `path`: cargo strips the path on publish and resolves
 # from the registry, so a path-only dependency makes the crate unpublishable.
 # Local builds still use ../core; only a published consumer sees the version.
-muundo-core = { path = "../core", version = "0.1.2" }
+muundo-core = { path = "../core", version = "0.2.0" }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

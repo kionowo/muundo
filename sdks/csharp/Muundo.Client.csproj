@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <PackageId>Muundo.Client</PackageId>
-    <Version>0.1.2</Version>
+    <Version>0.2.0</Version>
     <Description>Thin HTTP client for the muundo analysis server (muundo-server)</Description>
     <Authors>Kionowo</Authors>
     <Company>Kionowo</Company>

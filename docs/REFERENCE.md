@@ -2567,7 +2567,7 @@ muundo view --root . --out view.html  # write one page to keep or send
 - *Colour by group* colours files by folder; *Hide unlinked* drops those no
   drawn call reaches or leaves; *Center on click* follows the selection.
 
-The unit named after the root holds the files no other unit does. A large tree
+The unit marked `(root)` holds the files no other unit does. A large tree
 takes what its analysis takes, and its first view can weigh tens of megabytes.
 The entities of a unit are asked for when one of its files is opened.
 

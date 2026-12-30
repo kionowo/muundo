@@ -105,23 +105,8 @@ pub(super) fn model(id: &str, graph: &Value) -> Value {
 /// A node with a short label and the few attributes the viewer reads.
 fn node(node: &Value) -> Value {
     let mut out = keep(node, &["id", "kind", "label", "parentId"]);
-    // A file is labelled by its path; its name is what fits a drawing.
-    if node["kind"] == "file" {
-        if let Some(name) = node["label"].as_str().and_then(|l| l.rsplit('/').next()) {
-            out.insert("label".into(), json!(name));
-        }
-    }
-    // An entity is labelled by `path::name`; the name is what fits a drawing,
-    // and the evidence gives the place.
-    if node["id"]
-        .as_str()
-        .is_some_and(|id| id.starts_with("entity:"))
-    {
-        if let Some((path, name)) = node["label"].as_str().and_then(|l| l.split_once("::")) {
-            if path.contains('.') {
-                out.insert("label".into(), json!(name));
-            }
-        }
+    if let Some(label) = short_label(node) {
+        out.insert("label".into(), json!(label));
     }
     let mut attributes = Map::new();
     if node["attributes"]["nonProduction"] == true {
@@ -134,6 +119,25 @@ fn node(node: &Value) -> Value {
         out.insert("attributes".into(), Value::Object(attributes));
     }
     Value::Object(out)
+}
+
+/// The label a node is drawn with, where it differs from the report's.
+fn short_label(node: &Value) -> Option<String> {
+    let label = node["label"].as_str()?;
+    let id = node["id"].as_str()?;
+    // A file is labelled by its path; its name is what fits a drawing.
+    if node["kind"] == "file" {
+        return label.rsplit('/').next().map(str::to_owned);
+    }
+    // The unit of the root holds what no other unit does, and often shares its
+    // name with one of them.
+    if id == "unit:." {
+        return Some(format!("{label} (root)"));
+    }
+    // An entity is labelled by `path::name`; the name is what fits a drawing,
+    // and the evidence gives the place.
+    let (path, name) = label.split_once("::")?;
+    (id.starts_with("entity:") && path.contains('.')).then(|| name.to_owned())
 }
 
 /// The folder of a file or of an entity's file: what the viewer browses and
