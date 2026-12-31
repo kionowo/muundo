@@ -1,4 +1,4 @@
-//! The closures plan's phase P3: a PHP closure is an entity, the calls
+//! A PHP closure is an entity, the calls
 //! written in it are its own, and a closed holder's closures are reached
 //! from the function calling what it hands back.
 

@@ -432,7 +432,7 @@ fn insert_non_empty(
     }
 }
 
-/// §M7 — Java: class-level static field use-def chains.
+/// Java: class-level static field use-def chains.
 ///
 /// Java has no true module scope; the closest analogue is
 /// `static` fields declared at the class top level. Scans every
@@ -480,7 +480,7 @@ fn java_field_is_static(field: tree_sitter::Node, source: &str) -> bool {
 struct JavaUseDefs {
     /// First definition line of each variable or dotted path.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -511,7 +511,7 @@ impl JavaUseDefs {
         if !is_java_identifier(&name) {
             return;
         }
-        // §M5 — each declarator carries its own initialiser, so no target list
+        // Each declarator carries its own initialiser, so no target list
         // to share. The initialiser is kept for the first def only.
         if !self.defs.contains_key(&name) {
             if let Some(v) = declarator.child_by_field_name("value") {
@@ -532,7 +532,7 @@ impl JavaUseDefs {
         };
         let def_line = assignment.start_position().row as u32 + 1;
         if !self.defs.contains_key(&target) {
-            // §M5 — the right-hand side, read once for either target shape.
+            // The right-hand side, read once for either target shape.
             let sources = assignment
                 .child_by_field_name("right")
                 .map(|v| java_def_sources(v, source))
@@ -557,7 +557,7 @@ impl JavaUseDefs {
             "local_variable_declaration" => self.define_declarators(n, source),
             "assignment_expression" => self.define_assignment(n, source),
             "identifier" => self.record_identifier_read(n, parent, source),
-            // §M8 — Java `field_access` (`obj.field`) as dotted-path use.
+            // Java `field_access` (`obj.field`) as dotted-path use.
             "field_access" => self.record_dotted_read(n, parent, source),
             _ => {}
         }
@@ -644,7 +644,7 @@ impl JavaUseDefs {
 }
 
 /// The name an assignment defines: a plain identifier, or the dotted path of
-/// a field access (§M8 — `this.user = req`, `obj.state.user = x`). `None` for
+/// a field access (`this.user = req`, `obj.state.user = x`). `None` for
 /// any other target, such as an array element.
 fn java_assignment_target(lhs: tree_sitter::Node, source: &str) -> Option<String> {
     match lhs.kind() {
@@ -688,7 +688,7 @@ fn java_identifier_is_not_a_read(n: tree_sitter::Node, parent: tree_sitter::Node
         // thing entirely — counting the call as a read of it invents a use.
         "method_invocation" => is_field_child(parent, "name", n),
         "variable_declarator" => is_field_child(parent, "name", n),
-        // §M8 — inner identifiers of field_access are handled as a path.
+        // Inner identifiers of field_access are handled as a path.
         "field_access" => true,
         _ => false,
     }
@@ -1695,7 +1695,7 @@ pub(crate) fn extract_java_parameters(func_node: tree_sitter::Node, source: &str
     params
 }
 
-/// §M5 — Java: detect when a method returns one of its parameters.
+/// Java: detect when a method returns one of its parameters.
 ///
 /// Java grammar: `method_declaration` has a `parameters` field
 /// (`formal_parameters`) containing `formal_parameter` children with a
@@ -1755,7 +1755,7 @@ pub(crate) fn extract_java_returns_args(func_node: tree_sitter::Node, source: &s
     matched.into_iter().collect()
 }
 
-/// §M2 + §M3 + §M4 — Java method-body feature extraction.
+/// Java method-body feature extraction.
 ///
 /// One pruned walk of the body feeds three collectors, one per fact family:
 /// control shape (loops, numeric comparisons, swallowed catches), calls
@@ -1909,7 +1909,7 @@ fn record_java_object_creation(features: &mut BodyFeatures, n: tree_sitter::Node
     }
 }
 
-/// §M5 — the Java binding of [`crate::parser::contained_with_paths`].
+/// The Java binding of [`crate::parser::contained_with_paths`].
 fn java_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -1920,7 +1920,7 @@ fn java_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M8 — Java dotted-path builder for `field_access` chains.
+/// Java dotted-path builder for `field_access` chains.
 pub(crate) fn java_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
     // Iterative descent — a long field_access chain would otherwise recurse per
     // segment and overflow the worker stack.
@@ -3057,7 +3057,7 @@ public class X {}
 
     #[test]
     fn java_a_static_field_chain_stops_where_a_method_redeclares_the_name() {
-        // §M7 tracks CLASS-level static fields. A method that declares its own
+        // Class-level chains track CLASS-level static fields. A method that declares its own
         // `LIMIT` — as a parameter or as a local — is talking about its own
         // variable. Counting those lines says the static field is read from
         // two methods that in fact never touch it, and that invented coupling
@@ -3118,7 +3118,7 @@ public class X {}
         // `Object... rest` is a different grammar node from a plain parameter
         // and its name sits one level deeper. Missing it means a method that
         // hands its varargs straight back is reported as returning nothing —
-        // the pass-through §M5 exists to find.
+        // the pass-through this exists to find.
         let vararg = "class Z {\n    Object r(String head, Object... rest) {\n        return rest;\n    }\n}\n";
         let t = parse(vararg);
         let mut es = Vec::new();

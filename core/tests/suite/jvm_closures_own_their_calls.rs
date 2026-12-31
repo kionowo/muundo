@@ -1,6 +1,6 @@
-//! Phase P4 of the closures plan, for Kotlin, C# and Java: a lambda, an
+//! Kotlin, C# and Java: a lambda, an
 //! anonymous function and a Kotlin `init {}` block are entities, and the
-//! calls written in them are their own. P2 reads the rest: `this` through the
+//! calls written in them are their own. The rest: `this` through the
 //! class around them, a captured local through the function that binds it.
 //! A method reference stays a reference, and an anonymous class keeps the
 //! method entities it always had.

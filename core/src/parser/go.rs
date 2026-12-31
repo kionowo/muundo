@@ -2,7 +2,7 @@
 //!
 //! Minimal extractor mirroring `javascript.rs`. Extracts functions, methods,
 //! type declarations (struct/interface), imports, and call expressions.
-//! State-flow / FFI extraction is explicitly out of scope for this tranche.
+//! State-flow / FFI extraction is explicitly out of scope here.
 
 use super::{node_text, qualified_name, walk_tree};
 use crate::models::{
@@ -76,12 +76,12 @@ pub(crate) fn extract_go_body_features(
     };
     let mut features = BodyFeatures::default();
 
-    // §M2 — use-def chain bookkeeping (Go: short_var_declaration +
+    // Use-def chain bookkeeping (Go: short_var_declaration +
     // var_spec + assignment_statement).
     let mut use_defs = GoUseDefs::default();
 
     // Prune nested NAMED callables; anonymous func literals stay with the parent.
-    // with_parent: the §M8 identifier/selector arms read the parent in O(1) —
+    // with_parent: the identifier/selector arms read the parent in O(1) —
     // calling node.up() per node was O(depth), i.e. O(N²) on a deep chain.
     crate::parser::walk_tree_pruned_with_parent(
         body,
@@ -202,7 +202,7 @@ fn record_go_call(
     if callee_text == "regexp.MustCompile" || callee_text == "regexp.Compile" {
         record_go_regex_compile(features, n, source);
     }
-    // §M3 + §M4 — argument flow capture.
+    // Argument flow capture.
     if let Some(args) = n.child_by_field_name("arguments") {
         let flow = extract_go_arg_flow(callee_text, n, args, source);
         features.argument_flows.push(flow);
@@ -245,7 +245,7 @@ const GO_PACKAGE_DEFINING_KINDS: &[&str] = &[
 struct GoUseDefs {
     /// First definition line of each variable or dotted path.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -256,8 +256,8 @@ impl GoUseDefs {
     /// record reads of names already defined.
     fn visit(&mut self, n: tree_sitter::Node, n_parent: Option<tree_sitter::Node>, source: &str) {
         match n.kind() {
-            // §M2 — assignment / declaration sites.
-            // §M5 — the right-hand side, collected once and attached to
+            // Assignment / declaration sites.
+            // The right-hand side, collected once and attached to
             // every target this statement newly defines. `a, b := f()`
             // shares one expression list; the grammar does not say which
             // component lands in which name.
@@ -266,10 +266,10 @@ impl GoUseDefs {
             }
             // Shape: `(var_spec name: (identifier) value: expr)` (or
             // multi-ident / typed variants). `name` may be a tuple.
-            // §M5 — `var x, y = f(), g()` shares one value list.
+            // `var x, y = f(), g()` shares one value list.
             "var_spec" => self.define_targets(n, "name", "value", source),
             "identifier" => self.record_identifier_read(n, n_parent, source),
-            // §M8 — Go `selector_expression` (`obj.field`) as a dotted-path use.
+            // Go `selector_expression` (`obj.field`) as a dotted-path use.
             "selector_expression" => self.record_selector_read(n, n_parent, source),
             _ => {}
         }
@@ -280,7 +280,7 @@ impl GoUseDefs {
         let mut inner = declaration.walk();
         for spec in declaration.children(&mut inner) {
             if matches!(spec.kind(), "var_spec" | "const_spec") {
-                // §M5 — one value list per spec, shared by its names.
+                // One value list per spec, shared by its names.
                 self.define_targets(spec, "name", "value", source);
             }
         }
@@ -457,7 +457,7 @@ fn go_identifier_is_not_a_local_read(n: tree_sitter::Node, parent: tree_sitter::
     go_is_declared_name(n, parent, GO_LOCAL_DEFINING_KINDS)
         // No guard for a function or method NAME here: Go has no
         // nested named functions, so nothing inside a body can be one.
-        // §M8 — identifiers inside a `selector_expression` are
+        // Identifiers inside a `selector_expression` are
         // handled at the outer node.
         || parent.kind() == "selector_expression"
 }
@@ -538,7 +538,7 @@ fn collect_go_assignment_targets(
                     defs.entry(name).or_insert(def_line);
                 }
             }
-            // §M8 — `obj.Field = value` / `s.State.User = req.Body`.
+            // `obj.Field = value` / `s.State.User = req.Body`.
             "selector_expression" => {
                 if let Some(path) = go_dotted_path(n, source) {
                     defs.entry(path).or_insert(def_line);
@@ -555,7 +555,7 @@ fn collect_go_assignment_targets(
     }
 }
 
-/// §M8 — Go dotted-path builder for `selector_expression` chains.
+/// Go dotted-path builder for `selector_expression` chains.
 /// `obj.state.user` → `"obj.state.user"`. Returns `None` when the
 /// base is not a plain identifier.
 pub(crate) fn go_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
@@ -616,7 +616,7 @@ fn go_visibility(name: &str) -> Visibility {
     }
 }
 
-/// §M3 + §M4 — argument flow for a Go `call_expression`.
+/// Argument flow for a Go `call_expression`.
 fn extract_go_arg_flow(
     callee_text: &str,
     call_node: tree_sitter::Node,
@@ -661,7 +661,7 @@ fn extract_go_arg_flow(
     }
 }
 
-/// §M5 — the Go binding of [`crate::parser::contained_with_paths`].
+/// The Go binding of [`crate::parser::contained_with_paths`].
 fn go_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -672,7 +672,7 @@ fn go_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M4 — walk a Go argument sub-tree and collect identifiers, skipping
+/// Walk a Go argument sub-tree and collect identifiers, skipping
 /// callee-name positions and selector tails (`pkg.Func` → `pkg`).
 fn collect_go_contained_identifiers(node: tree_sitter::Node, source: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -769,7 +769,7 @@ pub(crate) fn extract_go_parameters(func_node: tree_sitter::Node, source: &str) 
     params
 }
 
-/// §M5 — Go: detect when a function returns one of its parameters.
+/// Go: detect when a function returns one of its parameters.
 ///
 /// Collects parameter names from the `parameters` field
 /// (`parameter_list` containing `parameter_declaration` nodes — each may
@@ -1279,7 +1279,7 @@ fn insert_go_struct_fields(
     }
 }
 
-/// §M7 — Go: package-level variable use-def chains.
+/// Go: package-level variable use-def chains.
 ///
 /// Collects package-level `var X = …` / `X := …` (in
 /// `source_file → var_declaration → var_spec`) and every subsequent
@@ -2141,7 +2141,7 @@ mod tests {
 
     #[test]
     fn go_the_returned_parameter_is_found_by_position_whatever_the_signature() {
-        // §M5 — which parameter a function hands back is what carries a value
+        // Which parameter a function hands back is what carries a value
         // THROUGH it instead of stopping at it. The POSITION is what matters,
         // so any parameter form that is miscounted moves the answer onto a
         // different parameter — worse than no answer, because it is confidently
@@ -2792,7 +2792,7 @@ func main() {
     }
 
     // ---------------------------------------------------------------
-    // body_features (Tranche C)
+    // body_features
     // ---------------------------------------------------------------
 
     fn uses_of(bf: &BodyFeatures, v: &str) -> Option<Vec<u32>> {
@@ -2915,7 +2915,7 @@ func main() {
     fn go_a_pass_through_returns_its_parameter_beside_an_error() {
         // `return v, nil` is how Go hands a value back. A rule that only
         // accepts a single returned value misses nearly every pass-through the
-        // language has — and §M5 exists to find exactly those.
+        // language has — and this exists to find exactly those.
         let src = "package main\n\
                    func Single(a string, b int) string {\n\
                    \x20   return a\n\

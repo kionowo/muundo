@@ -1,4 +1,4 @@
-//! The closures plan's phase P2, on the entities that are already nested
+//! `this`, `self` and captured locals, on the entities that are already nested
 //! today: Java's and Kotlin's anonymous `run` (`A::outer::run`), the method
 //! of a JavaScript object literal (`outer::obj::k`), Python's lambda
 //! (`C::outer::<lambda1>`). A call written in one is in the class around it,

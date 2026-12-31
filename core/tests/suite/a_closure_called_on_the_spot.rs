@@ -65,7 +65,7 @@ fn every_language_names_it_the_same() {
         .collect();
     assert_eq!(named.len(), 6, "one edge per literal: {named:?}");
     // A GO, RUST, JAVASCRIPT OR TYPESCRIPT LITERAL IS AN ENTITY of its own
-    // since phase P4 of the closures plan, and the call is to it: the name
+    // of its own, and the call is to it: the name
     // the parser made for it, never `func`. Python's lambda keeps the shared
     // spelling.
     let mut named = named;

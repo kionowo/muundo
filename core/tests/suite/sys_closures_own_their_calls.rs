@@ -1,7 +1,7 @@
-//! Phase P4 of the closures plan, for Go, Rust and C++: a function literal,
+//! Go, Rust and C++: a function literal,
 //! a closure and a lambda are entities, and the calls written in them are
 //! their own. One called where it is written — `go func() { … }()`, `(|| …)()`,
-//! `[] { … }()` — is the callee of that call. P2 reads the rest: `this` and
+//! `[] { … }()` — is the callee of that call. The rest: `this` and
 //! the receiver through the function around them, a captured local through
 //! the function that binds it, a parameter of their own before either.
 

@@ -139,7 +139,7 @@ impl From<core::LoopSpan> for PyLoopSpan {
     }
 }
 
-/// Maps to `core::UseDefChain` (Tranche 3 §M2). One chain per local
+/// Maps to `core::UseDefChain`. One chain per local
 /// variable in a function body: first def line + every use line.
 #[pyclass(name = "UseDefChain")]
 #[derive(Debug, Clone)]
@@ -163,9 +163,9 @@ impl From<core::UseDefChain> for PyUseDefChain {
     }
 }
 
-/// Maps to `core::ArgumentFlow` (Tranche 3 §M3 + §M4). Per-call-site:
+/// Maps to `core::ArgumentFlow`. Per-call-site:
 /// callee, line, `positional` (plain-identifier view), keyword args,
-/// and `positional_contained` (§M4 deep-identifier view for each arg).
+/// and `positional_contained` (deep-identifier view for each arg).
 #[pyclass(name = "ArgumentFlow")]
 #[derive(Debug, Clone)]
 pub struct PyArgumentFlow {
@@ -177,9 +177,9 @@ pub struct PyArgumentFlow {
     /// complex / literal arguments. Length = call's positional arity.
     #[pyo3(get)]
     pub positional: Vec<Option<String>>,
-    /// §M4 — per-arg list of identifiers reached at any depth inside
+    /// Per-arg list of identifiers reached at any depth inside
     /// the argument expression. Parallel-indexed with `positional`.
-    /// Empty outer list = extractor didn't wire §M4 for this language;
+    /// Empty outer list = extractor didn't wire it for this language;
     /// empty inner list = arg has no identifiers (literal / self-
     /// contained expression). Use to answer "does tainted var X flow
     /// into this arg, even wrapped in an f-string / template literal?"
@@ -232,13 +232,13 @@ pub struct PyBodyFeatures {
     pub numeric_comparisons: u32,
     #[pyo3(get)]
     pub swallowed_exceptions: u32,
-    /// Use-def chains for local variables within the function body
-    /// (Tranche 3 §M2). Empty for languages whose extractor has not
+    /// Use-def chains for local variables within the function body.
+    /// Empty for languages whose extractor has not
     /// been wired yet (Go, Rust, Java, …).
     #[pyo3(get)]
     pub use_def_chains: Vec<PyUseDefChain>,
-    /// Argument-flow records for call sites in the function body
-    /// (Tranche 3 §M3). Empty when the extractor has not been wired.
+    /// Argument-flow records for call sites in the function body.
+    /// Empty when the extractor has not been wired.
     #[pyo3(get)]
     pub argument_flows: Vec<PyArgumentFlow>,
     /// Where each declared parameter is READ, one entry per named parameter in
@@ -324,7 +324,7 @@ pub struct PyEntity {
     /// when the language's extractor has not been wired yet (Go, Rust, ...).
     #[pyo3(get)]
     pub body_features: Option<PyBodyFeatures>,
-    /// Taint-reachability entry-point classification (Tranche 3 §M1).
+    /// Taint-reachability entry-point classification.
     /// Serialised as a snake_case string: `"http_route"`, `"parser"`,
     /// `"cli"`, `"event_handler"`. `None` when the entity is not itself
     /// an entry point (it may still be reachable via the call graph —
@@ -339,7 +339,7 @@ pub struct PyEntity {
     /// fill it: absent means "not recorded", never "takes nothing".
     #[pyo3(get)]
     pub parameters: Vec<String>,
-    /// Function-summary (Tranche 3 §M5). EVERY 0-indexed parameter position the
+    /// Function-summary. EVERY 0-indexed parameter position the
     /// function directly returns (pass-through), sorted and deduplicated.
     /// Consumers use this to propagate taint across call boundaries:
     /// `wrap(user_input)` is tainted iff any returned parameter is.
@@ -1764,7 +1764,7 @@ impl PyAnalysisReport {
         PyAnalyzerProvenance::from(self.inner.analyzer_provenance.clone())
     }
     /// Set of entity qualified names reachable from any entry point via the
-    /// call graph (Tranche 3 §M1). Empty on pre-M1 reports — consumers should
+    /// call graph. Empty on older reports — consumers should
     /// treat emptiness as "unknown", not "no reachability".
     #[getter]
     fn reachable_from_entry(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -1772,7 +1772,7 @@ impl PyAnalysisReport {
             Ok(PySet::new(py, self.inner.reachable_from_entry.iter())?.into_any())
         })
     }
-    /// Module-scope use-def chains (Tranche 3 §M7): file path → top-level
+    /// Module-scope use-def chains: file path → top-level
     /// variable chains. Use-lines may cross function-body boundaries.
     #[getter]
     fn module_use_def_chains(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {

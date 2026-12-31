@@ -54,7 +54,7 @@ fn main() -> ExitCode {
     let mut total_src_bytes = 0usize;
     for f in 0..n_files {
         let mut src = String::with_capacity(n_fns * 96);
-        // Module-level state: makes the FULL plan produce §M7 module use-def
+        // Module-level state: makes the FULL plan produce module use-def
         // chains, without which the "fast plan has none" check is vacuous.
         let _ = writeln!(src, "MODULE_STATE_{f} = {f}\n");
         src.push_str("def helper(x):\n    return x + 1\n\n");

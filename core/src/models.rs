@@ -242,7 +242,7 @@ pub enum Visibility {
 }
 
 /// Kind of entry point a code entity represents in the taint-reachability
-/// analysis (Tranche 3 §M1). Entry points are the roots from which data-flow
+/// analysis. Entry points are the roots from which data-flow
 /// analyses treat inputs as attacker-controlled.
 ///
 /// Serialised as snake_case strings so Python consumers can compare against
@@ -406,7 +406,7 @@ pub struct Entity {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(deserialize_with = "bounded_strings")]
     pub parameters: Vec<String>,
-    /// Function-summary (Tranche 3 §M5). EVERY 0-indexed parameter position the
+    /// Function-summary. EVERY 0-indexed parameter position the
     /// function DIRECTLY returns (a bare parameter identifier as a return value),
     /// sorted and deduplicated. A function with alternate returns — e.g.
     /// `if c { return a } return b` — records BOTH indices, so taint propagation
@@ -555,8 +555,8 @@ pub struct BodyFeatures {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub swallowed_exceptions: u32,
 
-    /// Use-def chains for local variables within the function body
-    /// (Tranche 3 §M2). For each named variable, records its first
+    /// Use-def chains for local variables within the function body.
+    /// For each named variable, records its first
     /// definition line and every subsequent use line within the same
     /// function. Populated opt-in by language (Python shipped first;
     /// JS/TS + Go + Rust to follow). Empty when the extractor for the
@@ -566,10 +566,10 @@ pub struct BodyFeatures {
     #[serde(deserialize_with = "bounded_seq")]
     pub use_def_chains: Vec<UseDefChain>,
 
-    /// Argument-flow records for call sites in the function body
-    /// (Tranche 3 §M3). One entry per call expression, capturing the
+    /// Argument-flow records for call sites in the function body.
+    /// One entry per call expression, capturing the
     /// callee name + positional / keyword args that are plain
-    /// identifiers. Same opt-in rule as §M2 — empty means "unknown",
+    /// identifiers. Same opt-in rule as `use_def_chains` — empty means "unknown",
     /// not "no calls".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(deserialize_with = "bounded_seq")]
@@ -592,13 +592,13 @@ pub struct BodyFeatures {
     pub parameter_uses: Vec<UseDefChain>,
 }
 
-/// A simple intra-function use-def chain (Tranche 3 §M2).
+/// A simple intra-function use-def chain.
 ///
 /// Records the first definition line and every use line of a single
 /// local variable. Scopes are NOT tracked — a variable redefined inside
 /// a nested block is still recorded as one chain keyed by the outer
 /// name. Good enough for the pattern-matching rules that motivated
-/// §M2 (proto-pollution: "was the key variable ever checked against
+/// them (proto-pollution: "was the key variable ever checked against
 /// `'__proto__'` before it was used as an index?") without paying
 /// the cost of full AST-level scope resolution.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -616,7 +616,7 @@ pub struct UseDefChain {
     #[serde(deserialize_with = "bounded_seq")]
     pub use_lines: Vec<u32>,
     /// Every identifier appearing in the expression the variable was
-    /// defined FROM, at any depth (§M5).
+    /// defined FROM, at any depth.
     ///
     /// `def_line` and `use_lines` say WHERE a value is written and read.
     /// They never say what it was made OF. A value assembled from several
@@ -633,7 +633,7 @@ pub struct UseDefChain {
     /// this touch the object?", the path answers "which part of it?", and
     /// a caller needing one should not have to reconstruct the other.
     ///
-    /// Empty means either the extractor has not wired §M5 for this
+    /// Empty means either the extractor has not wired it for this
     /// language or the defining expression contains no identifier (a
     /// literal). Those two are indistinguishable here, as everywhere else
     /// in this model — see `positional_contained`.
@@ -669,18 +669,18 @@ impl ArgumentFlow {
     }
 }
 
-/// Argument-flow record for a single call site (Tranche 3 §M3, extended
-/// by §M4 with expression-level taint).
+/// Argument-flow record for a single call site (extended
+/// with expression-level taint).
 ///
 /// For each call expression in a function body, records the callee's
 /// textual name, the line, and:
 ///
-/// * `positional` (§M3) — one entry per positional arg; `Some(name)`
+/// * `positional` — one entry per positional arg; `Some(name)`
 ///   when the argument is a plain identifier, `None` otherwise. Kept
 ///   for backwards compatibility and for the "does var X flow here
 ///   directly?" query.
 ///
-/// * `positional_contained` (§M4) — one entry per positional arg,
+/// * `positional_contained` — one entry per positional arg,
 ///   parallel-indexed with `positional`. Each entry is the list of
 ///   every identifier that appears inside the argument expression
 ///   at any depth (f-string interpolation, template literal
@@ -690,13 +690,13 @@ impl ArgumentFlow {
 ///   contained expressions with no identifiers.
 ///
 ///   This is the minimum needed to catch `db.execute(f"… {x}")` —
-///   §M3 records the arg as `None`, but §M4 records
+///   `positional` records the arg as `None`, but `positional_contained` records
 ///   `[["x"]]` so the sink rule can still answer "is tainted `x`
 ///   reachable into this call?".
 ///
 /// The per-language extractor is responsible for walking the argument
 /// sub-tree and collecting identifiers. Empty `positional_contained`
-/// means the extractor didn't wire §M4 for this language — consumers
+/// means the extractor didn't wire it for this language — consumers
 /// should fall back to the old `positional`-only check.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -714,9 +714,9 @@ pub struct ArgumentFlow {
     #[serde(default)]
     #[serde(deserialize_with = "bounded_option_strings")]
     pub positional: Vec<Option<String>>,
-    /// Per-arg deep identifier list (§M4). Parallel-indexed with
+    /// Per-arg deep identifier list. Parallel-indexed with
     /// `positional`. Empty outer vec means the extractor didn't wire
-    /// §M4 for this language; empty inner vec means the arg contains
+    /// it for this language; empty inner vec means the arg contains
     /// no identifiers (a literal / self-contained expression).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(deserialize_with = "bounded_nested_strings")]
@@ -4625,7 +4625,7 @@ pub struct AnalysisReport {
     #[serde(default = "default_provenance")]
     pub analyzer_provenance: AnalyzerProvenance,
     /// Set of entity qualified names reachable from any entry point via the
-    /// call graph (Tranche 3 §M1). An entity is reachable when there exists
+    /// call graph. An entity is reachable when there exists
     /// a path in `call_edges` from some `entities[i]` with
     /// `entry_point.is_some()` to this entity. Consumers (CodeReview rules)
     /// use this to gate "DoS via deep recursion" / "user input reaches sink"
@@ -4633,7 +4633,7 @@ pub struct AnalysisReport {
     /// attacker-controlled input.
     ///
     /// Empty when the report was produced by a version of muundo that
-    /// pre-dates M1, or when reachability analysis was skipped. Consumers
+    /// pre-dates it, or when reachability analysis was skipped. Consumers
     /// should treat emptiness as "unknown", not "nothing is reachable".
     #[serde(default)]
     /// A `BTreeSet`, not a `HashSet`: a hash set serializes in ITERATION order,
@@ -4643,7 +4643,7 @@ pub struct AnalysisReport {
     /// an evidence engine seal one and have the seal mean something.
     #[serde(deserialize_with = "bounded_set")]
     pub reachable_from_entry: BTreeSet<String>,
-    /// Module-scope use-def chains (Tranche 3 §M7). Keyed by file path.
+    /// Module-scope use-def chains. Keyed by file path.
     /// Each value is the set of chains for variables defined at the
     /// top level of that module (`X = …` at indent zero in Python;
     /// `const X = …` outside any function in JS/TS; package-level
@@ -4651,11 +4651,11 @@ pub struct AnalysisReport {
     /// per-function `UseDefChain` but their *def_line* lives outside
     /// any function body, and their `use_lines` may cross function
     /// bodies (uses from inside an enclosed function DO count —
-    /// that's the whole point of §M7: catching `X = request.headers`
+    /// that's the whole point: catching `X = request.headers`
     /// at import time and `sink(X)` inside a handler).
     ///
     /// Empty when the report was produced by a version of muundo
-    /// that pre-dates §M7, or when the extractor for the file's
+    /// that pre-dates it, or when the extractor for the file's
     /// language has not been wired yet. Consumers should treat
     /// emptiness as "unknown", not "no module-level state".
     #[serde(default)]

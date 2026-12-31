@@ -58,7 +58,7 @@ fn express_s_application_object() {
         at(8)
     );
     // An anonymous callback is a closure of the function around it, and its
-    // calls are its own (phase P4 of the closures plan). Its `this` is
+    // calls are its own. Its `this` is
     // whoever calls it, not `app`: nothing binds it.
     assert_eq!(
         at(13),

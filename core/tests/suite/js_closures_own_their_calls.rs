@@ -1,4 +1,4 @@
-//! Phase P4 of the closures plan, for JavaScript and TypeScript: an arrow or
+//! JavaScript and TypeScript: an arrow or
 //! a `function () {}` that no name is bound to is an entity,
 //! `parent::<closure#N>`, and the calls written in it are its own. One
 //! called where it is written — `(() => …)()`, `(function () {…})()` — is
@@ -174,7 +174,7 @@ fn a_javascript_closure_owns_its_calls() {
 }
 
 /// `m: function () {}` in an object literal: its `this` is the object, not
-/// the class whose method writes the literal (the P2 leftover).
+/// the class whose method writes the literal.
 #[test]
 fn a_function_in_an_object_literal_has_no_class_for_this() {
     let report = analysed(&[("app.js", JS)]);

@@ -515,8 +515,7 @@ fn python_named_parameter(
     })
 }
 
-/// Extract per-function body features for Python (Tranche A of the
-/// `body_features` proposal — see `docs/design/body-features.md`).
+/// Extract per-function body features for Python.
 ///
 /// Walks the body subtree of a `function_definition` node and collects:
 ///   - `re.compile("...")` regex literals (origin = compile_call)
@@ -593,11 +592,11 @@ struct PyBodyWalk<'a> {
     func_name: &'a str,
     /// The file's text.
     source: &'a str,
-    /// Use-def chain bookkeeping (§M2). Keyed by variable name → first
+    /// Use-def chain bookkeeping. Keyed by variable name → first
     /// def line / ordered set of use lines. Finalised into
     /// `features.use_def_chains` at the end of the walk.
     defs: PyDefs,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: PyDefSources,
     /// Ordered use lines per variable, keyed like `defs`.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -617,7 +616,7 @@ impl PyBodyWalk<'_> {
             "comparison_operator" => self.record_comparison(n),
             "call" => self.record_call(n),
             "except_clause" => self.record_except(n),
-            // §M2 — Python use-def extraction. `(assignment left: …
+            // Python use-def extraction. `(assignment left: …
             // right: …)` defines whatever identifiers live in `left`;
             // `(augmented_assignment …)` both defines and uses its
             // target. Plain `identifier` nodes elsewhere in the body
@@ -649,7 +648,7 @@ impl PyBodyWalk<'_> {
         if tail == self.func_name {
             self.features.recursive = true;
         }
-        // §M3 — argument-flow. Capture positional + keyword
+        // Argument-flow. Capture positional + keyword
         // args that are plain identifiers.
         if let Some(args) = n.child_by_field_name("arguments") {
             let flow = extract_py_arg_flow(callee_text, n, args, self.source);
@@ -685,7 +684,7 @@ impl PyBodyWalk<'_> {
         }
     }
 
-    /// §M8 — Python object-property tracking. `self.x = req.body`
+    /// Python object-property tracking. `self.x = req.body`
     /// emits a def of the dotted path `self.x`; later references
     /// to `self.x` become uses of the same key. Enables tracking
     /// taint across object-shape mutations.
@@ -828,7 +827,7 @@ fn python_record_assignment_defs(
     def_sources: &mut PyDefSources,
 ) {
     if let Some(lhs) = assignment.child_by_field_name("left") {
-        // §M5 — the right-hand side, collected once and attached to
+        // The right-hand side, collected once and attached to
         // every target this assignment defines. A destructuring
         // target list shares one source expression, which is what
         // the source expression is.
@@ -905,7 +904,7 @@ fn collect_py_assignment_targets(
     }
 }
 
-/// §M8 — build a dotted path from an `attribute` / `identifier` chain
+/// Build a dotted path from an `attribute` / `identifier` chain
 /// (Python). `self.x.y` → `"self.x.y"`. Returns `None` when the base
 /// of the chain is not a plain identifier (subscript / call targets
 /// aren't modelled because they don't correspond to a stable variable
@@ -953,13 +952,13 @@ fn is_identifier_like(s: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// §M3 — extract an `ArgumentFlow` from a Python `call` node.
+/// Extract an `ArgumentFlow` from a Python `call` node.
 ///
 /// Positional args become `Some(name)` when the arg is a plain
 /// identifier, `None` otherwise. Keyword args (`foo(x=y)`) become a
 /// `{parameter -> value_identifier}` entry in `keyword`.
 ///
-/// §M4 — for every non-identifier positional arg, walks the sub-tree
+/// For every non-identifier positional arg, walks the sub-tree
 /// and records every identifier reached (f-string interpolations,
 /// string concat operands, attribute / call nested identifiers).
 /// Parallel-indexed with `positional` so consumers can answer
@@ -1044,7 +1043,7 @@ fn python_positional_argument(
         // wraps the value in `list_splat` / `dictionary_splat` with
         // the inner expression as the only real child. When that
         // expression is a bare identifier, treat it as a direct
-        // positional so §M9 and taint-reach see it plainly rather
+        // positional so the rules and taint-reach see it plainly rather
         // than needing to walk `positional_contained`.
         "list_splat" | "dictionary_splat" => match python_splat_identifier(child, source) {
             Some(name) => (Some(name.clone()), vec![name]),
@@ -1079,7 +1078,7 @@ fn python_sorted_contained_identifiers(node: tree_sitter::Node, source: &str) ->
     idents
 }
 
-/// §M5 — the Python binding of [`crate::parser::contained_with_paths`].
+/// The Python binding of [`crate::parser::contained_with_paths`].
 fn py_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -1090,7 +1089,7 @@ fn py_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M4 — walk an argument sub-tree and return every identifier found.
+/// Walk an argument sub-tree and return every identifier found.
 /// Skips identifiers that are the `function` of a nested call (those
 /// are callee names, not data values) and attribute / subscript
 /// targets whose tail is a keyword-only access (we want the *object*
@@ -1175,7 +1174,7 @@ fn python_parameter_name(child: tree_sitter::Node, source: &str) -> Option<Strin
     Some(name)
 }
 
-/// §M5 — Python: detect when a function directly returns one of its
+/// Python: detect when a function directly returns one of its
 /// parameters and return the 0-indexed parameter position. Ignores
 /// `self` / `cls` when counting indices so the mapping matches what
 /// `metadata.parameters` exposes (and what consumer taint-summaries
@@ -1680,7 +1679,7 @@ fn python_function_entity(
         // If the function / class is inside a
         // `decorated_definition`, use the DECORATED
         // node for the snippet so @app.route / @get /
-        // etc. show up for the §M1 entry-point
+        // etc. show up for the entry-point
         // classifier.
         source_snippet: crate::parser::node_snippet(python_snippet_root(node), source),
         content_digest: crate::parser::node_digest(python_snippet_root(node), source),
@@ -2650,7 +2649,7 @@ fn python_bind_plain_import(
     }
 }
 
-/// §M7 — Python: extract module-scope use-def chains.
+/// Python: extract module-scope use-def chains.
 ///
 /// Collects `X = …` and `X: T = …` at indent level 0 (direct children
 /// of `module`), then walks the full tree to record every use of those
@@ -2680,7 +2679,7 @@ pub fn extract_module_chains(
 /// each was built from.
 fn python_module_defs(module: tree_sitter::Node, source: &str) -> (PyDefs, PyDefSources) {
     let mut defs = std::collections::HashMap::new();
-    // §M5 — what each definition was built FROM, keyed like `defs`.
+    // What each definition was built FROM, keyed like `defs`.
     let mut def_sources = std::collections::HashMap::new();
     let mut cursor = module.walk();
     for child in module.children(&mut cursor) {
@@ -6405,7 +6404,7 @@ def caller(user, rows):
 
     #[test]
     fn a_returned_parameter_is_named_by_its_position_whatever_its_shape() {
-        // §M5 — "this function hands one of its arguments straight back". The
+        // "this function hands one of its arguments straight back". The
         // answer is an INDEX, and a consumer reads it against the published
         // signature, so the two lists must count the same way. Miss a
         // parameter shape here and every index after it points one argument
@@ -6559,7 +6558,7 @@ class Factory:
 
     #[test]
     fn a_call_reports_its_positional_keyword_and_splatted_arguments() {
-        // §M3 — which variable was handed to which parameter. It is what
+        // Which variable was handed to which parameter. It is what
         // taint-following reads, so an argument shape that goes unrecorded is
         // a path that cannot be followed: the value simply vanishes at the
         // call.

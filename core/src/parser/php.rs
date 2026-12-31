@@ -150,8 +150,7 @@ impl OpenCallables {
     ) -> Option<OpenCallable> {
         if CLOSURE_KINDS.contains(&node.kind()) {
             let parent = self.open.last();
-            // A closure in a method is one of its class's: decision 2 of
-            // the closures plan, as Python's lambda and Java's anonymous
+            // A closure in a method is one of its class's, as Python's lambda and Java's anonymous
             // `run` already are.
             let kind = match parent.map(|p| &p.kind) {
                 Some(EntityKind::Method) => EntityKind::Method,

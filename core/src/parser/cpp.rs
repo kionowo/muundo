@@ -610,7 +610,7 @@ fn push_cpp_function_entity(
     };
     // C++ shares the C body-features extractor with an
     // `is_cpp=true` flag that unlocks `new_expression`
-    // tracking (§M3.5 analogue for C++).
+    // tracking (as for JavaScript).
     let body_features = Some(extract_c_family_body_features(node, &name, source, true));
     let returns_args = extract_c_family_returns_args(node, source);
     let mut metadata: std::collections::BTreeMap<String, serde_json::Value> = Default::default();

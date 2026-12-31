@@ -1874,7 +1874,7 @@ pub(crate) fn extract_kotlin_body_features(
         ..Default::default()
     };
 
-    // §M2 — intra-function use-def chains (parity with java.rs).
+    // Intra-function use-def chains (parity with java.rs).
     let mut use_defs = KotlinUseDefs::default();
 
     // Prune nested NAMED callables/types; lambdas stay attributed to the parent.
@@ -1984,7 +1984,7 @@ fn collect_kotlin_call_facts(
             origin: RegexOrigin::CompileCall,
         });
     }
-    // §M3/§M4 — argument flow for taint tracking (does a tainted local
+    // Argument flow for taint tracking (does a tainted local
     // reach this call's args?).
     if let Some(flow) = extract_kotlin_arg_flow(&callee, n, source) {
         features.argument_flows.push(flow);
@@ -1998,7 +1998,7 @@ fn collect_kotlin_call_facts(
 struct KotlinUseDefs {
     /// First definition line of each name.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -2009,12 +2009,12 @@ impl KotlinUseDefs {
     /// record reads of names already defined.
     fn visit_local(&mut self, n: tree_sitter::Node, source: &str) {
         match n.kind() {
-            // §M2 — local `val`/`var x = …`: first def of x.
+            // Local `val`/`var x = …`: first def of x.
             "property_declaration" => self.define_property(n, source),
-            // §M2 — `x = …` reassignment: best-effort first (LHS) identifier.
+            // `x = …` reassignment: best-effort first (LHS) identifier.
             "assignment" => self.define_assignment(n, source),
-            // §M2 — an identifier use of a known local, excluding declaration-name
-            // positions (mirrors the module-level §M7 pass).
+            // An identifier use of a known local, excluding declaration-name
+            // positions (mirrors the module-level pass).
             "identifier" => self.record_local_read(n, source),
             _ => {}
         }
@@ -2029,7 +2029,7 @@ impl KotlinUseDefs {
         let Some(name) = kotlin_first_identifier(vd, source) else {
             return;
         };
-        // §M5 — the initialiser, kept for the first def only.
+        // The initialiser, kept for the first def only.
         if !self.defs.contains_key(&name) {
             if let Some(v) = kotlin_initializer(n) {
                 self.add_sources(&name, kotlin_def_sources(v, source));
@@ -2046,7 +2046,7 @@ impl KotlinUseDefs {
         let Some(name) = kotlin_first_identifier(n, source) else {
             return;
         };
-        // §M5 — the assigned expression.
+        // The assigned expression.
         if !self.defs.contains_key(&name) {
             if let Some(v) = n.child_by_field_name("right") {
                 self.add_sources(&name, kotlin_def_sources(v, source));
@@ -2142,7 +2142,7 @@ fn kotlin_identifier_is_declaration_name(n: tree_sitter::Node, parent: tree_sitt
     }
 }
 
-/// §M3/§M4 — argument-flow record for a Kotlin `call_expression`. Reads the
+/// Argument-flow record for a Kotlin `call_expression`. Reads the
 /// `value_arguments` and, per argument, records a lone identifier as a direct
 /// positional or otherwise the deep identifiers contained in the expression.
 fn extract_kotlin_arg_flow(
@@ -2194,7 +2194,7 @@ fn extract_kotlin_arg_flow(
 }
 
 /// Every identifier appearing anywhere inside a Kotlin argument expression
-/// (f-string-like interpolation, member access, nested calls) — the §M4 deep
+/// (f-string-like interpolation, member access, nested calls) — the deep
 /// list used to answer "does tainted `x` reach this call?".
 fn collect_kotlin_contained_identifiers(node: tree_sitter::Node, source: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -2206,7 +2206,7 @@ fn collect_kotlin_contained_identifiers(node: tree_sitter::Node, source: &str) -
     out
 }
 
-/// §M5 — the Kotlin binding of [`crate::parser::contained_with_paths`].
+/// The Kotlin binding of [`crate::parser::contained_with_paths`].
 fn kotlin_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -2217,7 +2217,7 @@ fn kotlin_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M5 — a `navigation_expression` read as an access path. Kotlin spells
+/// A `navigation_expression` read as an access path. Kotlin spells
 /// `this.tenantId` and the receiver chain of `a.b().c` with the SAME node, so
 /// only text made of identifiers separated by dots is a path; `?.`, `!!`, `::`,
 /// an index or a call anywhere in the chain is not, and is dropped.
@@ -2232,7 +2232,7 @@ fn kotlin_access_path(node: tree_sitter::Node, source: &str) -> Option<String> {
     plausible.then(|| text.to_string())
 }
 
-/// §M5 — the initialiser of a `property_declaration`: the named child that
+/// The initialiser of a `property_declaration`: the named child that
 /// follows the `=`. A `val x: String` with no initialiser, or one backed by a
 /// `by` delegate or a getter, has no source expression.
 fn kotlin_initializer<'a>(node: tree_sitter::Node<'a>) -> Option<tree_sitter::Node<'a>> {
@@ -2249,7 +2249,7 @@ fn kotlin_initializer<'a>(node: tree_sitter::Node<'a>) -> Option<tree_sitter::No
     None
 }
 
-/// Module-level use-def chains for Kotlin (parity with `go.rs` §M7).
+/// Module-level use-def chains for Kotlin (parity with `go.rs`).
 ///
 /// Collects `val`/`var` property declarations at file scope and inside
 /// `object` / `companion object` singletons (their `class_body`), then records
@@ -2265,7 +2265,7 @@ pub fn extract_module_chains(
     let root = tree.root_node();
     let mut use_defs = KotlinUseDefs::default();
 
-    // §M7a — collect module-level property names + their def line. A property is
+    // Collect module-level property names + their def line. A property is
     // module-level when its nearest enclosing scope is the file root or an
     // `object`/`companion object` (not a `class`/`interface` or a function body).
     walk_tree(root, &mut |n| {
@@ -2278,7 +2278,7 @@ pub fn extract_module_chains(
         return;
     }
 
-    // §M7b — every identifier use of a module-level name, excluding the def site
+    // Every identifier use of a module-level name, excluding the def site
     // itself and the property/function NAME declaration positions. Object members
     // are read via `Object.member` navigation, so the navigation member
     // identifier IS counted as a use (best-effort: a same-named member of an
@@ -3063,7 +3063,7 @@ fun api() {
         extract_entities(&tree, src, "C.kt", &mut entities);
         let f = entities.iter().find(|e| e.name == "api").unwrap();
         let bf = f.body_features.as_ref().unwrap();
-        // M2 — `q` is defined then used at the sink.
+        // `q` is defined then used at the sink.
         let q_chain = bf
             .use_def_chains
             .iter()
@@ -3073,7 +3073,7 @@ fun api() {
             !q_chain.use_lines.is_empty(),
             "q must have a use at the sink"
         );
-        // M3/M4 — a call carries `q` as a (direct or contained) argument.
+        // A call carries `q` as a (direct or contained) argument.
         assert!(
             bf.argument_flows.iter().any(|fl| {
                 fl.positional.iter().flatten().any(|p| p == "q")

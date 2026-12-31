@@ -966,7 +966,7 @@ fn analyze_the_tree(
         configuration: Some(configuration_of(options)),
     };
 
-    // Tranche 3 §M1 — taint-reachability. Classify each entity as a
+    // Taint-reachability. Classify each entity as a
     // possible entry point (HTTP route, parser, CLI, event handler),
     // then BFS from every entry over the resolved call graph to fill
     // `reachable_from_entry`. Runs after call-edge resolution so the
@@ -4131,8 +4131,8 @@ fn assess_documentation(
 }
 
 /// Whether a qualified name is an anonymous entity's: the risk counts the
-/// functions someone wrote, and a lambda is its parent's part (decision 7 of
-/// the closures plan) — see `ComplexityMetrics::from_entity_metrics_counting`.
+/// functions someone wrote, and a lambda is its parent's part — see
+/// `ComplexityMetrics::from_entity_metrics_counting`.
 fn an_anonymous_entity_named(qualified: &str) -> bool {
     crate::synthetic::is_anonymous_name(qualified.rsplit("::").next().unwrap_or(qualified))
 }
@@ -4208,7 +4208,7 @@ fn file_hashes_of(parsed_files: &[ParsedFile]) -> BTreeMap<String, String> {
     file_hashes
 }
 
-/// §M7 — module-scope use-def chains keyed by file path.
+/// Module-scope use-def chains keyed by file path.
 fn take_module_use_def_chains(
     parsed_files: &mut [ParsedFile],
 ) -> BTreeMap<String, Vec<crate::models::UseDefChain>> {
@@ -10773,8 +10773,8 @@ impl<'a> CallResolver<'a> {
     /// names Go's `go func() { … }()`, Rust's `(|| …)()` and C++'s `[] { …
     /// }()` after the entity it makes of the closure, an anonymous entity of
     /// the caller's own file. In cobra's `bash_completions_test.go`,
-    /// `runShellCheck::<closure#1>` was `<closure>`, answered `outside`
-    /// (phase P4 of the closures plan, G4). Nothing else is ever named so.
+    /// `runShellCheck::<closure#1>` was `<closure>`, answered `outside`.
+    /// Nothing else is ever named so.
     fn a_closure_called_where_it_is_written(&self, e: &CallEdge) -> Option<CallEdge> {
         if !names_a_closure_of_its_file(e) {
             return None;
@@ -12600,7 +12600,7 @@ impl<'a> CallResolver<'a> {
     /// such a closure is named under that function. In OpenHarmony's
     /// `napi_settings.cpp`, `get_val_CB_exe_CB(…)` in a lambda of
     /// `OHOS::Settings::napi_get_value` is the `get_val_CB_exe_CB` beside
-    /// `napi_get_value`, not one inside it (phase P4 of the closures plan).
+    /// `napi_get_value`, not one inside it.
     fn the_scope_a_caller_sits_in<'c>(&self, e: &'c CallEdge) -> Option<&'c str> {
         Some(self.the_caller_a_scope_is_read_from(e).rsplit_once("::")?.0)
     }
@@ -12972,8 +12972,7 @@ impl<'a> CallResolver<'a> {
     /// tinyxml2's `docs/jquery.js`, `this.each(…)` written in the function
     /// `data` hands to `each` was bound to the `each` beside `data`, and
     /// `this` is an element there. `m: function () { this.k(); }` in an
-    /// object literal is the literal's. In neither is `this` the class around
-    /// (phase P4 of the closures plan; the P2 leftover).
+    /// object literal is the literal's. In neither is `this` the class around.
     fn the_function_binding_this<'c>(&self, caller: &'c str) -> &'c str {
         let mut at = caller;
         loop {

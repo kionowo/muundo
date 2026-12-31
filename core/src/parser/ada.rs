@@ -640,7 +640,7 @@ fn ada_type_entity(node: tree_sitter::Node, source: &str, file_path: &str) -> Op
     Some(entity)
 }
 
-/// §M7 — Ada: package-level variable use-def chains.
+/// Ada: package-level variable use-def chains.
 ///
 /// Ada's module equivalent is the package. A variable declared at the
 /// top of a `package_body` (outside any subprogram) is package-scope.
@@ -697,7 +697,7 @@ fn ada_object_is_package_level(decl: tree_sitter::Node) -> bool {
 struct AdaUseDefs {
     /// First definition line of each name or dotted path.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -715,7 +715,7 @@ impl AdaUseDefs {
         match n.kind() {
             "object_declaration" => self.define_object(n, source),
             "assignment_statement" => self.define_assignment(n, source),
-            // §M8 — `selected_component` (`Rec.Field`) uses.
+            // `selected_component` (`Rec.Field`) uses.
             "selected_component" => self.record_path_read(n, n_parent, source),
             "identifier" => self.record_local_read(n, n_parent, source),
             _ => {}
@@ -726,7 +726,7 @@ impl AdaUseDefs {
     ///
     /// `X : T := Expr;` or `X, Y : T;`. Names are the first
     /// `defining_identifier_list` / `identifier` children.
-    /// §M5 — the initialiser is the declaration's `expression` child, shared by
+    /// The initialiser is the declaration's `expression` child, shared by
     /// every name it introduces; a declaration without one contributes nothing.
     fn define_object(&mut self, n: tree_sitter::Node, source: &str) {
         let sources = first_child_of_kind(n, &["expression"])
@@ -743,8 +743,8 @@ impl AdaUseDefs {
         );
     }
 
-    /// Define the target of an `assignment_statement` — a plain identifier or,
-    /// §M8, a dotted path (`Rec.Field := X;`) — with what follows `:=`.
+    /// Define the target of an `assignment_statement` — a plain identifier or a
+    /// dotted path (`Rec.Field := X;`) — with what follows `:=`.
     fn define_assignment(&mut self, n: tree_sitter::Node, source: &str) {
         // Shape: (assignment_statement target: ... expression: ...).
         let Some(target) = first_child_of_kind(
@@ -756,7 +756,7 @@ impl AdaUseDefs {
         let Some(name) = ada_assignment_target_name(target, source) else {
             return;
         };
-        // §M5 — what follows `:=`, kept for the FIRST definition of
+        // What follows `:=`, kept for the FIRST definition of
         // the target (matching `or_insert`).
         let sources = first_child_of_kind(n, &["expression"])
             .map(|e| ada_def_sources(e, source))
@@ -869,7 +869,7 @@ fn ada_assignment_target_name(target: tree_sitter::Node, source: &str) -> Option
             let name = node_text(target, source);
             is_ada_identifier(name).then(|| name.to_string())
         }
-        // §M8 — `Rec.Field := X;`.
+        // `Rec.Field := X;`.
         "selected_component" => ada_dotted_path(target, source),
         _ => None,
     }
@@ -1637,7 +1637,7 @@ pub(crate) fn extract_ada_parameters(func_node: tree_sitter::Node, source: &str)
     params
 }
 
-/// §M5 — Ada: detect when a function returns one of its parameters.
+/// Ada: detect when a function returns one of its parameters.
 ///
 /// Ada grammar 0.1: a `subprogram_body` carries either a
 /// `procedure_specification` or `function_specification`. Only
@@ -1772,7 +1772,7 @@ fn is_ada_swallowed_handler(handler: tree_sitter::Node, source: &str) -> bool {
     }
 }
 
-/// §M2 + §M3 + §M4 — Ada subprogram body feature extraction.
+/// Ada subprogram body feature extraction.
 ///
 /// Ada is heavily used in safety-critical systems (DO-178C avionics,
 /// EN 50128 rail, IEC 62304 medical, IEC 61508 functional safety).
@@ -1993,7 +1993,7 @@ fn collect_ada_names(
     }
 }
 
-/// §M8 — Ada dotted-path builder for `selected_component` chains.
+/// Ada dotted-path builder for `selected_component` chains.
 pub(crate) fn ada_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
     // Explicit-stack in-order traversal — a deeply-nested `a.b.c.d…`
     // selected_component chain would otherwise recurse per segment and overflow.
@@ -2041,7 +2041,7 @@ fn is_ada_identifier(s: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// §M3/§M4 — argument-flow record for an Ada call: per argument of
+/// Argument-flow record for an Ada call: per argument of
 /// `args_node`, the name when it is a single identifier, and every identifier
 /// it contains.
 fn extract_ada_arg_flow(
@@ -2073,7 +2073,7 @@ fn extract_ada_arg_flow(
                 // nodes (`positional` / `term` / `expression`). When the
                 // wrapper has a single identifier descendant, unwrap so
                 // the argument is surfaced as a *direct* positional —
-                // otherwise §M9 promotions and direct taint-reach miss
+                // otherwise rule promotions and direct taint-reach miss
                 // every Ada call site. If the wrapper is a compound
                 // expression, fall back to the contained-walk path.
                 let mut idents = collect_ada_contained_identifiers(child, source);
@@ -2102,7 +2102,7 @@ fn extract_ada_arg_flow(
     }
 }
 
-/// §M5 — the Ada binding of [`crate::parser::contained_with_paths`].
+/// The Ada binding of [`crate::parser::contained_with_paths`].
 fn ada_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -2113,7 +2113,7 @@ fn ada_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// Every identifier an Ada expression reads — the §M4 deep list used to
+/// Every identifier an Ada expression reads — the deep list used to
 /// answer "does tainted `x` reach this call?". Callee names of nested calls
 /// and the field side of `A.B` are left out: they name code and fields, not
 /// variables.
@@ -2308,7 +2308,7 @@ mod tests {
             "the declaration is on line 2, not line 1"
         );
 
-        // §M5 — which PARAMETER a function hands back. `return B;` returns the
+        // Which PARAMETER a function hands back. `return B;` returns the
         // second parameter, index 1. This is what lets a consumer carry taint
         // through a function instead of stopping at it; an empty list reads as
         // "returns something of its own", which is the opposite.

@@ -191,9 +191,9 @@ struct RustBodyWalk<'s> {
     func_name: &'s str,
     source: &'s str,
     features: BodyFeatures,
-    /// §M2 use-def bookkeeping: each defined name → the line of its first definition.
+    /// Use-def bookkeeping: each defined name → the line of its first definition.
     defs: HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: HashMap<String, Vec<String>>,
     /// Each defined name → the lines that read it.
     uses: HashMap<String, Vec<u32>>,
@@ -275,14 +275,14 @@ impl RustBodyWalk<'_> {
                 }
             }
         }
-        // §M3 + §M4 — argument flow.
+        // Argument flow.
         if let Some(args) = n.child_by_field_name("arguments") {
             let flow = extract_rust_arg_flow(callee_text, n, args, source);
             self.features.argument_flows.push(flow);
         }
     }
 
-    /// §M3 — macro invocations: `sql!(q)`, `format!("{}", x)`,
+    /// Macro invocations: `sql!(q)`, `format!("{}", x)`,
     /// `println!("...", x)`. The tree-sitter-rust grammar exposes
     /// the macro name via `macro` field and the args as a sibling
     /// `token_tree`. There's no structured positional field here,
@@ -331,11 +331,11 @@ impl RustBodyWalk<'_> {
             });
     }
 
-    /// §M2 — `let x = expr;` / `let (x, y) = expr;`.
+    /// `let x = expr;` / `let (x, y) = expr;`.
     fn record_let(&mut self, n: tree_sitter::Node) {
         let source = self.source;
         if let Some(pat) = n.child_by_field_name("pattern") {
-            // §M5 — the initialiser, collected once and attached to
+            // The initialiser, collected once and attached to
             // every name the pattern newly binds; `let (x, y) = expr`
             // shares one expression.
             let sources = n
@@ -354,12 +354,12 @@ impl RustBodyWalk<'_> {
         }
     }
 
-    /// `x = expr;` (reassignment). Also §M8: `self.x = expr;`.
+    /// `x = expr;` (reassignment). Also `self.x = expr;`.
     fn record_assignment(&mut self, n: tree_sitter::Node) {
         let source = self.source;
         if let Some(lhs) = n.child_by_field_name("left") {
             let def_line = n.start_position().row as u32 + 1;
-            // §M5 — the right-hand side of this reassignment; recorded
+            // The right-hand side of this reassignment; recorded
             // only for a name seen here first, to match `or_insert`.
             let sources = n
                 .child_by_field_name("right")
@@ -406,7 +406,7 @@ impl RustBodyWalk<'_> {
         }
     }
 
-    /// §M8 — Rust `field_expression` (`obj.field`) uses: a read of a defined
+    /// Rust `field_expression` (`obj.field`) uses: a read of a defined
     /// dotted path, counted once at the outermost `field_expression`.
     fn record_field_use(&mut self, n: tree_sitter::Node) {
         if n.up()
@@ -456,12 +456,12 @@ fn rust_identifier_is_not_a_read(n: tree_sitter::Node) -> bool {
     if matches!(pk, "function_item" | "function_signature_item") && is_field_of(parent, "name", n) {
         return true;
     }
-    // §M8 — inner identifiers of a field_expression are
+    // Inner identifiers of a field_expression are
     // handled at the outer field_expression.
     pk == "field_expression"
 }
 
-/// §M8 — Rust dotted-path builder for `field_expression` / `self` chains.
+/// Rust dotted-path builder for `field_expression` / `self` chains.
 pub(crate) fn rust_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
     // Iterative descent down the `value` chain — a long `a.b.c.d…`
     // field_expression chain would otherwise recurse per segment and overflow.
@@ -529,7 +529,7 @@ fn rust_contains_node(root: tree_sitter::Node, target_id: usize) -> bool {
     false
 }
 
-/// §M2 — records every name a `let` pattern binds (`x`, `(a, b)`, `S { f, .. }`,
+/// Records every name a `let` pattern binds (`x`, `(a, b)`, `S { f, .. }`,
 /// `mut x`, …) as defined at `def_line`, unless the name already has a definition.
 fn collect_rust_pattern_targets(
     node: tree_sitter::Node,
@@ -575,7 +575,7 @@ fn is_rust_identifier(s: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// §M3 + §M4 — Rust `call_expression` argument flow.
+/// Rust `call_expression` argument flow.
 fn extract_rust_arg_flow(
     callee_text: &str,
     call_node: tree_sitter::Node,
@@ -620,7 +620,7 @@ fn extract_rust_arg_flow(
     }
 }
 
-/// §M5 — the Rust binding of [`crate::parser::contained_with_paths`].
+/// The Rust binding of [`crate::parser::contained_with_paths`].
 fn rust_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     let mut out = crate::parser::contained_with_paths(
         value,
@@ -635,7 +635,7 @@ fn rust_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     out
 }
 
-/// §M5 — access paths inside a macro's arguments.
+/// Access paths inside a macro's arguments.
 ///
 /// `format!("{}", self.tenant_id)` is how Rust composes a string, and the
 /// grammar gives its arguments as an unstructured `token_tree`: there is no
@@ -694,7 +694,7 @@ fn rust_macro_arg_paths(node: tree_sitter::Node, source: &str) -> Vec<String> {
     out
 }
 
-/// §M4 — walk a Rust argument sub-tree, collect identifiers, skipping
+/// Walk a Rust argument sub-tree, collect identifiers, skipping
 /// callee-name positions and field / scoped tails.
 fn collect_rust_contained_identifiers(node: tree_sitter::Node, source: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -822,7 +822,7 @@ fn rust_parameter_name(param: tree_sitter::Node, source: &str) -> String {
     }
 }
 
-/// §M5 — Rust: detect when a function returns one of its parameters.
+/// Rust: detect when a function returns one of its parameters.
 ///
 /// Tree-sitter Rust grammar: `function_item` has a `parameters` field
 /// (`parameters` node) and a `body` field (`block`). Parameters are
@@ -1224,7 +1224,7 @@ fn rust_item_entity(
     }
 }
 
-/// §M7 — Rust: crate-root `static` / `const` item use-def chains.
+/// Rust: crate-root `static` / `const` item use-def chains.
 ///
 /// Rust doesn't have module-level mutable variables like Python; the
 /// equivalent here is top-level `const`/`static` items. Collects those
@@ -1239,7 +1239,7 @@ pub fn extract_module_chains(
         return;
     }
     let mut defs: HashMap<String, u32> = HashMap::new();
-    // §M5 — what each definition was built FROM, keyed like `defs`.
+    // What each definition was built FROM, keyed like `defs`.
     let mut def_sources: HashMap<String, Vec<String>> = HashMap::new();
     collect_module_item_defs(root, source, &mut defs, &mut def_sources);
     if defs.is_empty() {
@@ -1250,7 +1250,7 @@ pub fn extract_module_chains(
 }
 
 /// The crate-root `const` / `static` names, each with the line of its first
-/// definition, and (§M5) what that definition's initialiser is built from.
+/// definition, and what that definition's initialiser is built from.
 fn collect_module_item_defs(
     root: tree_sitter::Node,
     source: &str,
@@ -1270,7 +1270,7 @@ fn collect_module_item_defs(
         if !is_rust_identifier(&t) {
             continue;
         }
-        // §M5 — the initialiser of this const / static.
+        // The initialiser of this const / static.
         if !defs.contains_key(&t) {
             let sources = child
                 .child_by_field_name("value")
@@ -6426,7 +6426,7 @@ fn f(n: usize, s: &mut Config) -> usize {
 
     #[test]
     fn a_returned_parameter_survives_mut_and_ignores_a_closure() {
-        // §M5 for Rust. `mut a: usize` holds its name one node deeper, and a
+        // `mut a: usize` holds its name one node deeper, and a
         // closure's `return` belongs to the closure — attributing it reports a
         // pass-through that does not exist.
         let source = "\
@@ -6627,7 +6627,7 @@ fn log_it(user: String, id: usize) {
 
     #[test]
     fn a_module_constant_is_read_where_it_is_read_and_nowhere_else() {
-        // §M7 for Rust: a `const` or `static` at module level, and the lines
+        // A `const` or `static` at module level, and the lines
         // that read it. A function or another constant that merely CARRIES the
         // same name declares; it does not read. Counting a declaration puts
         // the chain on a line where nothing happens.
@@ -7582,7 +7582,7 @@ fn build_router() -> Router {
     }
 
     // -----------------------------------------------------------------------
-    // body_features (Tranche D)
+    // body_features
     // -----------------------------------------------------------------------
 
     fn body_of(src: &str, name: &str) -> BodyFeatures {

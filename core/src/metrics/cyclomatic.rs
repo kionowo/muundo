@@ -540,9 +540,8 @@ const ANONYMOUS_CALLABLES: &[&str] = &[
 /// of an anonymous kind whose lines are an anonymous entity's.
 ///
 /// Python's `key=lambda r: r.a if r.b else r.c` is the entity
-/// `C::sort::<lambda1>`, and its `if` was charged to `sort`: decision 6 of
-/// the closures plan gives each anonymous entity its own complexity and
-/// takes it out of its parent's.
+/// `C::sort::<lambda1>`, and its `if` was charged to `sort`: each
+/// anonymous entity has its own complexity, taken out of its parent's.
 ///
 /// SEVERAL ON ONE LINE are told apart by where each is written, read in
 /// source order: `f(lambda a: g(lambda b: …), lambda c: c)` holds
@@ -606,7 +605,7 @@ fn anonymous_nodes(
 /// which write every anonymous callable as one of those kinds. C++'s one-line
 /// `void one() { auto k = [] { if (true) {} }; }` spans the line its lambda
 /// does, and the function, met first, took `one::<closure#1>` and the
-/// lambda's `if` with it (phase P4 of the closures plan); Python's
+/// lambda's `if` with it; Python's
 /// `def f(x): return lambda: 1 if x else 2` did the same with `f::<lambda1>`.
 /// The other languages keep the match their reports were measured with.
 ///
@@ -897,7 +896,7 @@ mod tests {
         assert_eq!(cc["s.py::f::<closure#2>"], 1);
     }
 
-    /// Decision 6 of the closures plan, as an identity: what an anonymous
+    /// As an identity: what an anonymous
     /// entity takes out of its parent is its own complexity less its base,
     /// `CC(parent before) = CC(parent after) + Σ (CC(closure) − 1)`, a lambda
     /// inside a lambda counted once, by the one holding it.

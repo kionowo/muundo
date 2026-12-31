@@ -2,7 +2,7 @@
 //!
 //! Minimal extractor mirroring `javascript.rs`. Extracts function definitions,
 //! struct declarations, #include directives, and call_expression edges.
-//! State-flow / FFI extraction is out of scope for this tranche.
+//! State-flow / FFI extraction is out of scope here.
 
 use super::{node_text, qualified_name, walk_tree};
 use crate::models::{
@@ -449,7 +449,7 @@ pub(crate) fn insert_non_empty(
     }
 }
 
-/// §M7 — C/C++: file-scope (global) variable use-def chains. Shared
+/// C/C++: file-scope (global) variable use-def chains. Shared
 /// across `c_lang.rs` and `cpp.rs` — covers global declarations at
 /// translation_unit scope.
 pub fn extract_module_chains(
@@ -482,7 +482,7 @@ pub fn extract_module_chains(
 struct CFamilyUseDefs {
     /// First definition line of each variable or dotted path.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -497,7 +497,7 @@ impl CFamilyUseDefs {
             "declaration" => self.define_local_declaration(n, source),
             "assignment_expression" => self.define_assignment(n, source),
             "identifier" => self.record_identifier_read(n, source),
-            // §M8 — C/C++ `field_expression` uses (`obj.field`, `p->field`).
+            // C/C++ `field_expression` uses (`obj.field`, `p->field`).
             "field_expression" => self.record_field_read(n, source),
             _ => {}
         }
@@ -542,7 +542,7 @@ impl CFamilyUseDefs {
         if !is_c_identifier(&name) {
             return;
         }
-        // §M5 — the initialiser, kept for the FIRST definition of the name
+        // The initialiser, kept for the FIRST definition of the name
         // (matching `or_insert`).
         if !self.defs.contains_key(&name) {
             if let Some(value) = init.child_by_field_name("value") {
@@ -570,7 +570,7 @@ impl CFamilyUseDefs {
             return;
         };
         let def_line = assignment.start_position().row as u32 + 1;
-        // §M5 — the right-hand side, kept for the FIRST definition of the
+        // The right-hand side, kept for the FIRST definition of the
         // target (matching `or_insert`).
         if !self.defs.contains_key(&target) {
             let sources = assignment
@@ -667,7 +667,7 @@ impl CFamilyUseDefs {
 }
 
 /// The name an assignment defines: a plain identifier, or the dotted path of
-/// a member access (§M8 — `obj.field = value` / `ptr->field = value`). `None`
+/// a member access (`obj.field = value` / `ptr->field = value`). `None`
 /// for any other target, such as a subscript or a dereference.
 fn c_family_assignment_target(lhs: tree_sitter::Node, source: &str) -> Option<String> {
     match lhs.kind() {
@@ -707,7 +707,7 @@ fn c_identifier_is_not_a_local_read(n: tree_sitter::Node, parent: tree_sitter::N
         // read — on its own declaration line. In C that is most of the
         // variables worth asking about.
         "pointer_declarator" | "array_declarator" => is_field_child(parent, "declarator", n),
-        // §M8 — identifiers inside `field_expression` are
+        // Identifiers inside `field_expression` are
         // handled at the outer field_expression.
         "field_expression" => true,
         _ => false,
@@ -886,7 +886,7 @@ fn first_c_string_arg(args: tree_sitter::Node, source: &str) -> Option<String> {
     None
 }
 
-/// §M2 + §M3 + §M4 — C function body feature extraction. Shared with
+/// C function body feature extraction. Shared with
 /// C++ (`cpp.rs`) via a companion helper to avoid duplication.
 pub(crate) fn extract_c_body_features(
     func_node: tree_sitter::Node,
@@ -935,7 +935,7 @@ pub(crate) fn extract_c_family_parameters(
     params
 }
 
-/// §M5 — C/C++: detect when a function returns one of its parameters.
+/// C/C++: detect when a function returns one of its parameters.
 /// Shared across `c_lang.rs` and `cpp.rs`.
 ///
 /// Navigates the `declarator` chain to find the `parameters` list (the
@@ -1008,7 +1008,7 @@ fn is_cpp_swallowed_catch(catch: tree_sitter::Node, source: &str) -> bool {
     }
 }
 
-/// §M2 + §M3 + §M4 — body features of a C or C++ function.
+/// Body features of a C or C++ function.
 ///
 /// One pruned walk of the body feeds three collectors, one per fact family:
 /// control shape (loops, numeric comparisons, swallowed catches, coroutines),
@@ -1158,7 +1158,7 @@ fn record_c_call(features: &mut BodyFeatures, n: tree_sitter::Node, func_name: &
 
 /// Record a C++ `new T(args)` as the flow of its arguments into `new T`.
 fn record_cpp_new(features: &mut BodyFeatures, n: tree_sitter::Node, source: &str) {
-    // C++ `new T(args)` — mirror JS §M3.5 with the `new ` prefix.
+    // C++ `new T(args)` — as for JavaScript, with the `new ` prefix.
     let ctor = n
         .child_by_field_name("type")
         .map(|t| node_text(t, source).to_string())
@@ -1222,7 +1222,7 @@ fn record_cpp_regex_declaration(features: &mut BodyFeatures, n: tree_sitter::Nod
     }
 }
 
-/// §M8 — C/C++ dotted-path builder. Unifies `.` and `->` as `.` in the
+/// C/C++ dotted-path builder. Unifies `.` and `->` as `.` in the
 /// path key (so `obj.field` and `p->field` produce the same canonical
 /// string for taint tracking). Shared by c_lang.rs and cpp.rs.
 pub(crate) fn c_family_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
@@ -1308,7 +1308,7 @@ fn extract_c_arg_flow(
     }
 }
 
-/// §M5 — the C/C++ binding of [`crate::parser::contained_with_paths`].
+/// The C/C++ binding of [`crate::parser::contained_with_paths`].
 /// `field_expression` is the one member access in the C grammar: it spells both
 /// `a.b` and `a->b`, and it is the only kind `c_family_dotted_path` walks.
 fn c_family_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
@@ -2028,7 +2028,7 @@ void resize(struct Widget *w, struct timespec *at);
             );
         }
 
-        // §M5 — which PARAMETER the function hands back. `return b;` is index
+        // Which PARAMETER the function hands back. `return b;` is index
         // 1. This carries a value THROUGH the function; an empty list reads as
         // "returns something of its own", which stops the trace.
         assert_eq!(pick.returns_args, vec![1]);

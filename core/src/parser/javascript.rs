@@ -68,8 +68,7 @@ const CLOSURE_KINDS: &[&str] = &[
     "generator_function",
 ];
 
-/// What makes a closure a method: the class whose body it is written in
-/// (decision 2 of the closures plan).
+/// What makes a closure a method: the class whose body it is written in.
 const CLASS_KINDS: &[&str] = &[
     "class_declaration",
     "abstract_class_declaration",
@@ -84,7 +83,7 @@ const CLASS_KINDS: &[&str] = &[
 /// A CALL IN A CLOSURE IS THE CLOSURE'S. In express's
 /// `test/app.router.js`, `describe('app.router', function () { … })` held
 /// the suite, and every call of it was `<module>`'s: 10 187 of express's
-/// 11 330 edges, under one name (phase P4 of the closures plan). The parent is
+/// 11 330 edges, under one name. The parent is
 /// what a call written where the closure is would be filed under, so a
 /// closure is named under the function, field or route callback around it,
 /// else the file; a closure does not extend the scope chain, so what is
@@ -104,7 +103,7 @@ pub(crate) fn anonymous_callables<'t>(
     file_path: &str,
 ) -> AnonymousCallables<'t> {
     // A ROUTE CALLBACK IS ONE ENTITY, `<route_handler#N>`, never a second
-    // `<closure#N>` beside it (decision 3 of the closures plan, G5).
+    // `<closure#N>` beside it.
     let mut names = inline_route_map(root, source, file_path);
     let mut closures = Vec::new();
     let mut ranks = crate::synthetic::ClosureNames::default();
@@ -206,8 +205,7 @@ fn mark_own_this(entity: &mut Entity) {
 ///
 /// react-hot-toast's `src/core/utils.ts` writes `export const genId = (()
 /// => { … })()`, and the call's callee was `<closure>`, answered `outside`:
-/// a closure of the tree, read as code that had left it (phase P4 of the
-/// closures plan, G4).
+/// a closure of the tree, read as code that had left it.
 pub(crate) fn closure_called_on_the_spot(
     called: tree_sitter::Node,
     anonymous: &HashMap<(usize, usize), String>,
@@ -485,12 +483,12 @@ struct JsBodyCollector<'s> {
     /// Every feature except the use-def chains, which are built from the
     /// three maps below once the walk is over.
     features: BodyFeatures,
-    /// §M2 — use-def chains. Keyed by identifier text. Populated from
+    /// Use-def chains. Keyed by identifier text. Populated from
     /// `variable_declarator` (`var/let/const X = …`) and
     /// `assignment_expression` targets; plain identifiers anywhere
     /// in the body count as uses when a def exists.
     defs: HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: HashMap<String, Vec<String>>,
     /// Lines reading each defined name, keyed like `defs`.
     uses: HashMap<String, Vec<u32>>,
@@ -526,7 +524,7 @@ impl JsBodyCollector<'_> {
         }
     }
 
-    /// §M2 — JS/TS use-def extraction: definitions and the reads of them.
+    /// JS/TS use-def extraction: definitions and the reads of them.
     fn visit_use_def(&mut self, n: tree_sitter::Node, kind: &str) {
         match kind {
             "variable_declarator" => {
@@ -534,7 +532,7 @@ impl JsBodyCollector<'_> {
             }
             "assignment_expression" => self.record_assignment_def(n),
             "identifier" => self.record_identifier_use(n),
-            // §M8 — JS/TS `member_expression` use tracking.
+            // JS/TS `member_expression` use tracking.
             "member_expression" => self.record_member_use(n),
             _ => {}
         }
@@ -609,7 +607,7 @@ impl JsBodyCollector<'_> {
                 });
             }
         }
-        // §M3.5 — `new X(args)` is an argument flow too. We prefix
+        // `new X(args)` is an argument flow too. We prefix
         // the callee with `new ` so rules can distinguish constructor
         // invocations (`new Function`, `new RegExp`, `new Headers`)
         // from plain calls with the same tail name. Keeps
@@ -635,7 +633,7 @@ impl JsBodyCollector<'_> {
         if tail == self.func_name {
             self.features.recursive = true;
         }
-        // §M3 — argument flow.
+        // Argument flow.
         if let Some(args) = n.child_by_field_name("arguments") {
             let flow = extract_js_arg_flow(text, n, args, self.source);
             self.features.argument_flows.push(flow);
@@ -659,10 +657,10 @@ impl JsBodyCollector<'_> {
                     self.define(name, def_line, sources);
                 }
             }
-            // §M8 — `obj.x = value` / `this.state.user = x` etc.
+            // `obj.x = value` / `this.state.user = x` etc.
             // record a def keyed on the dotted path. Covers the
-            // class-field idiom (`this.x = req.body`) that §M2
-            // explicitly skips.
+            // class-field idiom (`this.x = req.body`) that plain
+            // locals do not.
             "member_expression" => {
                 if let Some(path) = js_dotted_path(lhs, self.source) {
                     self.define(path, def_line, sources);
@@ -744,7 +742,7 @@ fn js_identifier_is_not_a_read(n: tree_sitter::Node) -> bool {
         | "function_expression"
         | "method_definition"
         | "class_declaration" => "name",
-        // §M8 — identifiers inside a `member_expression` are
+        // Identifiers inside a `member_expression` are
         // handled by the enclosing `member_expression` use.
         "member_expression" => return true,
         _ => return false,
@@ -865,7 +863,7 @@ fn collect_js_declarator_targets(
     }
 }
 
-/// §M5 — the JavaScript/TypeScript binding of
+/// The JavaScript/TypeScript binding of
 /// [`crate::parser::contained_with_paths`].
 fn js_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
@@ -877,7 +875,7 @@ fn js_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M8 — build a dotted path from a JS/TS `member_expression` chain.
+/// Build a dotted path from a JS/TS `member_expression` chain.
 /// `this.state.user` → `"this.state.user"`. Returns `None` when the
 /// base is not a plain identifier (computed-member-access `obj[k]`,
 /// call results, etc. have no stable name).
@@ -924,10 +922,10 @@ fn is_js_identifier(s: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
-/// §M3 — extract an `ArgumentFlow` from a JS/TS `call_expression` or
+/// Extract an `ArgumentFlow` from a JS/TS `call_expression` or
 /// `new_expression` arguments node.
 ///
-/// §M4 — for every non-identifier positional arg, walks the sub-tree
+/// For every non-identifier positional arg, walks the sub-tree
 /// and records every identifier reached (template-literal
 /// substitutions, string concat operands, nested member access /
 /// call arguments).
@@ -951,7 +949,7 @@ fn extract_js_arg_flow(
             // spread in a `spread_element` whose child is the
             // expression being spread. When that expression is a bare
             // identifier (the common case), surface it as a *direct*
-            // positional so §M9 promotions and taint-reach see it as
+            // positional so rule promotions and taint-reach see it as
             // an ordinary argument rather than a contained expression.
             "spread_element" => match js_spread_identifier(child, source) {
                 Some(name) => (Some(name.clone()), vec![name]),
@@ -1009,7 +1007,7 @@ fn js_sorted_contained_identifiers(node: tree_sitter::Node, source: &str) -> Vec
     idents
 }
 
-/// §M4 — walk a JS/TS argument sub-tree and return every identifier
+/// Walk a JS/TS argument sub-tree and return every identifier
 /// found. Skips callee-name positions in nested calls and attribute
 /// tails (`obj.x` contributes `obj`, not `x`).
 fn collect_js_contained_identifiers(node: tree_sitter::Node, source: &str) -> Vec<String> {
@@ -1156,7 +1154,7 @@ fn js_default_parameter_name(child: tree_sitter::Node, source: &str) -> String {
     String::new()
 }
 
-/// §M5 — JS/TS: detect when a function returns one of its parameters.
+/// JS/TS: detect when a function returns one of its parameters.
 ///
 /// Walks `formal_parameters` (or the arrow-function `parameter` when the
 /// arrow has only one ident arg like `x => x`) to collect the parameter
@@ -2222,7 +2220,7 @@ fn js_body_declares(scope: tree_sitter::Node, name: &str, source: &str) -> bool 
     hit
 }
 
-/// §M7 — JS/TS: extract module-scope use-def chains.
+/// JS/TS: extract module-scope use-def chains.
 ///
 /// Collects `const X = …` / `let X = …` / `var X = …` at program
 /// scope (direct children of `program`) and every subsequent use of
@@ -2243,7 +2241,7 @@ pub fn extract_module_chains(
     }
 
     let mut defs: HashMap<String, u32> = HashMap::new();
-    // §M5 — what each definition was built FROM, keyed like `defs`.
+    // What each definition was built FROM, keyed like `defs`.
     let mut def_sources: HashMap<String, Vec<String>> = HashMap::new();
     let mut cursor = prog.walk();
     for child in prog.children(&mut cursor) {
@@ -2926,7 +2924,7 @@ function handler(req, res) {
 
     #[test]
     fn a_returned_parameter_is_named_by_position_through_every_js_shape() {
-        // §M5 — "this function hands one of its arguments straight back". The
+        // "this function hands one of its arguments straight back". The
         // answer is an INDEX into the signature, so a parameter shape that is
         // not counted does not shrink the list politely: it shifts every
         // parameter after it, and the summary then names the wrong argument.
@@ -3058,7 +3056,7 @@ function fromClosure(a, b) {
 
     #[test]
     fn a_module_level_binding_is_read_where_it_is_read() {
-        // §M7 for JavaScript: a value declared at the top of a module and the
+        // A value declared at the top of a module and the
         // lines that read it. A `const` and a bare top-level assignment are
         // both declarations; a function of the same name declares too, and a
         // property called `LIMIT` on some other object is not this one.
@@ -3346,8 +3344,7 @@ map.get(loader);\n";
     #[test]
     fn call_inside_anonymous_callback_attributes_to_enclosing_named_fn() {
         // A bare inline callback has no binding name → it is the closure of
-        // the nearest NAMED enclosing function, not lost to <module> (phase P4
-        // of the closures plan).
+        // the nearest NAMED enclosing function, not lost to <module>.
         let src = "function outer() { [1].map((x) => { bar(x); }); }\n";
         let tree = parse_js(src);
         let mut edges = Vec::new();

@@ -1,4 +1,4 @@
-//! Taint-reachability analysis (Tranche 3 §M1).
+//! Taint-reachability analysis.
 //!
 //! Classifies each entity as a possible entry point for attacker-controlled
 //! input (HTTP handler, top-level parser, CLI main, event subscriber) and
@@ -32,8 +32,8 @@
 //! name checks — a callee several hops away from a parser gets flagged
 //! transitively.
 //!
-//! Later milestones (§M2 use-def chains, §M3 argument-flow) will refine
-//! *which* inputs are tainted; §M1 answers the prior question of whether
+//! Use-def chains and argument flows refine *which* inputs are tainted; this
+//! answers the prior question of whether
 //! any taint could plausibly reach the site at all.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -536,8 +536,7 @@ pub fn classify_non_production_under_root(entities: &mut [Entity], root: &Path) 
 
 /// An ANONYMOUS entity is test code where the function defining it is: the
 /// lambda a `#[test]` or a `test_parse` hands to `map` is part of the test,
-/// and its own name, `<lambda1>`, says nothing (decision 7 of the closures
-/// plan). Only the anonymous: a named function nested in a test is judged by
+/// and its own name, `<lambda1>`, says nothing. Only the anonymous: a named function nested in a test is judged by
 /// what it says itself.
 fn inherit_the_definers_test_status(entities: &mut [Entity]) {
     let inherited: Vec<(usize, NonProductionReason)> = {

@@ -3,7 +3,7 @@
 //! Minimal extractor mirroring `javascript.rs`. Extracts class / interface /
 //! struct / method declarations, using_directive statements, and
 //! invocation_expression call edges. State-flow / FFI extraction is out of
-//! scope for this tranche.
+//! scope here.
 
 use super::{node_text, qualified_name, walk_tree};
 use crate::models::{
@@ -533,7 +533,7 @@ fn csharp_entity_visibility(node: tree_sitter::Node, source: &str) -> Visibility
     check_csharp_visibility(node, source, default_public)
 }
 
-/// §M7 — C#: static-field use-def chains. Analogous to Java; we
+/// C#: static-field use-def chains. Analogous to Java; we
 /// scan every `class_declaration` / `struct_declaration` body for
 /// `field_declaration` with `static` modifier and record them.
 pub fn extract_module_chains(
@@ -573,7 +573,7 @@ fn csharp_field_is_static(field: tree_sitter::Node, source: &str) -> bool {
 struct CsharpUseDefs {
     /// First definition line of each variable or dotted path.
     defs: std::collections::HashMap<String, u32>,
-    /// §M5 — what each definition was built FROM, keyed like `defs`.
+    /// What each definition was built FROM, keyed like `defs`.
     def_sources: std::collections::HashMap<String, Vec<String>>,
     /// Every line a defined name is read on.
     uses: std::collections::HashMap<String, Vec<u32>>,
@@ -610,7 +610,7 @@ impl CsharpUseDefs {
         if !is_csharp_identifier(&name) {
             return;
         }
-        // §M5 — each declarator carries its own initialiser, so no target list
+        // Each declarator carries its own initialiser, so no target list
         // to share. The initialiser is kept for the first def only.
         if !self.defs.contains_key(&name) {
             if let Some(val) = csharp_declarator_value(declarator) {
@@ -631,7 +631,7 @@ impl CsharpUseDefs {
         };
         let def_line = assignment.start_position().row as u32 + 1;
         if !self.defs.contains_key(&target) {
-            // §M5 — the right-hand side, read once for either target shape.
+            // The right-hand side, read once for either target shape.
             let sources = assignment
                 .child_by_field_name("right")
                 .map(|v| csharp_def_sources(v, source))
@@ -656,7 +656,7 @@ impl CsharpUseDefs {
             "local_declaration_statement" => self.define_declarators(n, source),
             "assignment_expression" => self.define_assignment(n, source),
             "identifier" => self.record_identifier_read(n, parent, source),
-            // §M8 — C# `member_access_expression` (`obj.Field`) uses.
+            // C# `member_access_expression` (`obj.Field`) uses.
             "member_access_expression" => self.record_dotted_read(n, parent, source),
             _ => {}
         }
@@ -743,7 +743,7 @@ impl CsharpUseDefs {
 }
 
 /// The name an assignment defines: a plain identifier, or the dotted path of
-/// a member access (§M8 — `this.User = req`, `ctx.State.User = x`). `None` for
+/// a member access (`this.User = req`, `ctx.State.User = x`). `None` for
 /// any other target, such as an indexer.
 fn csharp_assignment_target(lhs: tree_sitter::Node, source: &str) -> Option<String> {
     match lhs.kind() {
@@ -781,7 +781,7 @@ fn csharp_identifier_is_not_a_static_read(n: tree_sitter::Node, parent: tree_sit
         | "method_declaration"
         | "class_declaration"
         | "constructor_declaration" => is_field_child(parent, "name", n),
-        // §M8 — inner identifiers of member_access are handled as a path.
+        // Inner identifiers of member_access are handled as a path.
         "member_access_expression" => true,
         _ => false,
     }
@@ -1940,7 +1940,7 @@ pub(crate) fn extract_csharp_parameters(func_node: tree_sitter::Node, source: &s
     params
 }
 
-/// §M5 — C#: detect when a method returns one of its parameters.
+/// C#: detect when a method returns one of its parameters.
 ///
 /// Tree-sitter C# grammar: `method_declaration` / `constructor_declaration`
 /// have `parameters` (`parameter_list`) with `parameter` children. Each
@@ -2032,7 +2032,7 @@ fn first_csharp_string_arg(args: tree_sitter::Node, source: &str) -> Option<Stri
     None
 }
 
-/// §M2 + §M3 + §M4 — C# method body feature extraction.
+/// C# method body feature extraction.
 ///
 /// One pruned walk of the body feeds three collectors, one per fact family:
 /// control shape (loops, numeric comparisons, swallowed catches), calls
@@ -2223,7 +2223,7 @@ fn csharp_function_is_async(node: tree_sitter::Node) -> bool {
     false
 }
 
-/// §M5 — the C# binding of [`crate::parser::contained_with_paths`].
+/// The C# binding of [`crate::parser::contained_with_paths`].
 fn csharp_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     crate::parser::contained_with_paths(
         value,
@@ -2234,7 +2234,7 @@ fn csharp_def_sources(value: tree_sitter::Node, source: &str) -> Vec<String> {
     )
 }
 
-/// §M5 — a `variable_declarator`'s initialiser: the named child that follows
+/// A `variable_declarator`'s initialiser: the named child that follows
 /// the `=`. C# exposes no `value` field here, and the `name` and an optional
 /// `[…]` size list both sit BEFORE the `=`, so position is the only signal. A
 /// declarator without an initialiser (`string s;`) has no source expression.
@@ -2252,7 +2252,7 @@ fn csharp_declarator_value<'a>(declarator: tree_sitter::Node<'a>) -> Option<tree
     None
 }
 
-/// §M8 — C# dotted-path builder for `member_access_expression` chains.
+/// C# dotted-path builder for `member_access_expression` chains.
 pub(crate) fn csharp_dotted_path(node: tree_sitter::Node, source: &str) -> Option<String> {
     // Iterative descent — a long member-access chain would otherwise recurse per
     // segment and overflow the worker stack.
@@ -2722,7 +2722,7 @@ mod tests {
         // `params object[] rest` is not even wrapped in a `parameter` node:
         // the grammar leaves its name loose in the parameter list. Missing it
         // means a method handing its varargs straight back reports no
-        // pass-through — the very thing §M5 exists to find.
+        // pass-through — the very thing this exists to find.
         let va = "class Z {\n    object R(string head, params object[] rest) {\n        return rest;\n    }\n}\n";
         let t = parse(va);
         let mut es = Vec::new();

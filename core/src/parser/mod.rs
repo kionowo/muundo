@@ -331,7 +331,7 @@ pub struct ParseOptions {
     pub extract_calls: bool,
     /// Extract HTTP state-flow points (and, for TS, run the strategy pass).
     pub extract_state_flow: bool,
-    /// Extract module-scope use-def chains (§M7).
+    /// Extract module-scope use-def chains.
     pub extract_module_chains: bool,
     /// Extract the contracts this file names with the world outside it — HTTP
     /// routes, today. Off by default in `analyze()`: it is the one family most
@@ -706,8 +706,8 @@ pub struct ParsedFile {
     pub bridge_nodes: Vec<BridgeNode>,
     /// HTTP state-flow points (extensions_mut().insert, headers().get, etc.).
     pub state_flow_points: Vec<StateFlowPoint>,
-    /// Module-scope use-def chains (§M7). One entry per top-level
-    /// variable. Empty when the language extractor has not wired §M7.
+    /// Module-scope use-def chains. One entry per top-level
+    /// variable. Empty when the language extractor has not wired it.
     pub module_chains: Vec<UseDefChain>,
     /// The contracts this file names with the world outside it (HTTP routes).
     /// Empty when the parse was not asked for them — see
@@ -7118,7 +7118,7 @@ fn extract_kotlin(input: ExtractionInput<'_>, out: &mut FileExtraction) {
 /// Python's `<lambda1>` and JavaScript's `<route_handler#3>` are entities
 /// with a name muundo made up. Doc coverage, the risk's function count and
 /// the test surface read them as their parent's part, not as declarations
-/// someone wrote and could document: decisions 2 and 7 of the closures plan.
+/// someone wrote and could document.
 fn mark_the_anonymous(entities: &mut [Entity]) {
     for entity in entities
         .iter_mut()
@@ -8160,7 +8160,7 @@ pub(crate) fn use_def_chains_from_maps(
     chains
 }
 
-/// §M5 — every identifier a definition's source expression is built from, with
+/// Every identifier a definition's source expression is built from, with
 /// the full access path kept beside its base.
 ///
 /// `def_line` and `use_lines` say WHERE a value is written and read. They never
@@ -8214,7 +8214,7 @@ where
     out
 }
 
-/// §M5 — record the names one definition introduces, and attach its source
+/// Record the names one definition introduces, and attach its source
 /// expression to each.
 ///
 /// A destructuring target list (`a, b = f(x)`, `let [a, b] = f(x)`, an Ada
@@ -8763,7 +8763,7 @@ impl<'s> ScopeTracker<'s> {
     /// A CALL IN A CLOSURE IS THE CLOSURE'S. In KotlinPoet's
     /// `CodeBlock.Builder`, `args.forEach { arg -> addArgument(format, c,
     /// arg) }` was the method's call, and nothing the lambda calls was
-    /// reached through it (phase P4 of the closures plan). A closure does not
+    /// reached through it. A closure does not
     /// extend the scope chain: what is declared inside it keeps the name the
     /// source gives it, so no edge's callee moves.
     pub(crate) fn naming_closures(mut self, kinds: &'s [(&'s str, &'static str)]) -> Self {
@@ -8852,8 +8852,7 @@ impl<'s> ScopeTracker<'s> {
     ///
     /// cobra's `runShellCheck` runs `go func() { … stdin.Write(…) … }()`,
     /// and the call's callee was `<closure>`, answered `outside`: a closure
-    /// of the tree, read as code that had left it (phase P4 of the closures
-    /// plan, G4). Nothing between the call and the closure opens a function,
+    /// of the tree, read as code that had left it. Nothing between the call and the closure opens a function,
     /// so the next name of its parent is its own.
     pub(crate) fn closure_called_on_the_spot(&self, called: tree_sitter::Node) -> Option<String> {
         let mut at = called;
@@ -8875,7 +8874,7 @@ impl<'s> ScopeTracker<'s> {
     /// A CALL IN A LAMBDA IS THE LAMBDA'S. In click's
     /// `Option::prompt_for_value`, `value_proc=lambda x:
     /// self.process_value(ctx, x)` was the method's call, and the lambda, an
-    /// entity, called nothing (phase P4 of the closures plan).
+    /// entity, called nothing.
     /// Counting in the walk names every lambda in one pass, where ranking
     /// each one among the file's lambdas walked the whole file again.
     pub(crate) fn naming_lambdas(mut self, kind: &'s str) -> Self {
@@ -9059,9 +9058,8 @@ fn companion_around(node: tree_sitter::Node, source: &str) -> Option<String> {
 
 /// The entity of the closure a [`ScopeTracker::naming_closures`] tracker
 /// opened at `node`, if it opened one: anonymous, a method where it is
-/// written inside one of `type_kinds` — decision 2 of the closures plan,
-/// as Python's lambda and Java's anonymous `run` are — a function otherwise,
-/// with the `parameters` it declares. Its calls are its own, and its body is
+/// written inside one of `type_kinds`, as Python's lambda and Java's anonymous `run`
+/// are — a function otherwise, with the `parameters` it declares. Its calls are its own, and its body is
 /// its definer's in the body features, as it always was.
 pub(crate) fn closure_entity(
     node: tree_sitter::Node,
@@ -11302,7 +11300,7 @@ fn upgrade_owned_functions_to_methods(
         // A LAMBDA IS A METHOD WHERE ITS DEFINER IS ONE: in an out-of-line
         // `void Foo::bar() { auto f = [this] { … }; }` the lambda is
         // `Foo::bar::<closure#1>`, and its `this` is the `Foo` `bar` was
-        // called on (decision 2 of the closures plan).
+        // called on.
         let definer = if crate::synthetic::is_anonymous_name(&e.name) {
             crate::synthetic::named_definer(&e.qualified_name)
         } else {

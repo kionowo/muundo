@@ -1,5 +1,5 @@
-//! Phase P4 of the closures plan, for Python: a call written in a lambda is
-//! the lambda's, where it was the function's around it. P2 reads the rest:
+//! Python: a call written in a lambda is
+//! the lambda's, where it was the function's around it. The rest:
 //! `self` through the class around the lambda, a captured local through the
 //! function that binds it. A comprehension is no function a user names, and
 //! its calls stay its function's.
@@ -185,7 +185,7 @@ fn a_lambda_passed_is_the_entity_that_calls() {
 /// A named function takes no lambda's name on the line they share: in a
 /// one-line `def f(x): return lambda: 1 if x else 2` the `def`, met first in
 /// the cyclomatic pass, took `f::<lambda1>` and the lambda's `if` with it,
-/// as the C++ one-liner of phase P4 did.
+/// as the C++ one-liner did.
 #[test]
 fn a_one_line_def_keeps_its_own_complexity() {
     let report = analysed(&[("c.py", "def f(x): return lambda: 1 if x else 2\n")]);
