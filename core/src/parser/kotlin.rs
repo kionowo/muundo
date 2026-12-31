@@ -593,7 +593,7 @@ pub fn top_level_names(tree: &tree_sitter::Tree, source: &str) -> Vec<String> {
 /// Emit class-inheritance edges (`DependencyType::Extends`) for Kotlin: for
 /// `class Sub : Base(), Iface`, an edge from the subclass qualified_name to each
 /// supertype named in a `delegation_specifier` (Kotlin uses `:` for both extends
-/// and implements; the G22 consumer treats them alike). The first identifier in
+/// and implements; the consumer treats them alike). The first identifier in
 /// a specifier is the supertype name (constructor args come after).
 pub fn extract_inheritance(
     tree: &tree_sitter::Tree,

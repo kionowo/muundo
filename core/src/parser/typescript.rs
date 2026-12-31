@@ -513,7 +513,7 @@ fn is_an_overloaded_function_type(written: tree_sitter::Node) -> bool {
 
 /// Emit class-inheritance edges (`DependencyType::Extends`) for TypeScript: for
 /// `class Sub extends Base implements A`, an edge from the subclass's
-/// qualified_name to each base/interface name (the G22 consumer treats
+/// qualified_name to each base/interface name (the consumer treats
 /// extends/implements alike). Reads the `class_heritage` clause.
 pub fn extract_inheritance(
     tree: &tree_sitter::Tree,

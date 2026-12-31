@@ -1305,7 +1305,7 @@ fn owning_class_name(node: tree_sitter::Node, source: &str) -> Option<String> {
 
 /// Emit class-inheritance edges (`DependencyType::Extends`) for Java: for
 /// `class Sub extends Base implements A, B`, an edge from the subclass's
-/// qualified_name to each base/interface's unqualified name. (The G22 consumer
+/// qualified_name to each base/interface's unqualified name. (The consumer
 /// treats extends/implements alike, so both are `Extends`.) Over-capturing a
 /// generic type argument as a base is harmless — it yields a base with no
 /// matching class, hence no finding.

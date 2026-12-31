@@ -5723,7 +5723,7 @@ fn index_file_packages<'a>(
 /// whose payload is the package name — read from the tree here (like
 /// `file_package` above) so no new extractor field is needed. The LEAF of a
 /// hierarchical unit (`Ada.Text_IO` → `Text_IO`) is what a call qualifies
-/// with. Systematically dropping these edges was a SILENT degradation (G32),
+/// with. Systematically dropping these edges was a SILENT degradation,
 /// not a safe under-resolution — the evidence was here all along.
 /// Add a spec's context clause to the body's.
 fn inherit_context<'a>(named: &mut NameSetsByFile<'a>, body: &'a str, spec: &str) {
@@ -29757,7 +29757,7 @@ mod tests {
 
     /// Ada cross-package calls made visible by `with`/`use` clauses must
     /// RESOLVE — the evidence is extracted, so silently dropping the edge is a
-    /// G32 defect, not a safe under-resolution. Qualified `Pkg.Helper` needs a
+    /// defect, not a safe under-resolution. Qualified `Pkg.Helper` needs a
     /// `with`; bare `Helper` needs a `use`.
     #[test]
     fn ada_cross_package_calls_resolve_via_with_and_use_evidence() {

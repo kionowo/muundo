@@ -810,7 +810,7 @@ fn csharp_member_access_is_not_a_read(n: tree_sitter::Node, parent: tree_sitter:
 /// Emit class-inheritance edges (`DependencyType::Extends`) for C#: for
 /// `class Sub : Base, IFace`, an edge from the subclass qualified_name to each
 /// type named in the `base_list` (C# uses `:` for both base class and
-/// interfaces; the G22 consumer treats them alike). Over-capturing a
+/// interfaces; the consumer treats them alike). Over-capturing a
 /// namespace segment / generic arg is harmless (no matching class → no finding).
 pub fn extract_inheritance(
     tree: &tree_sitter::Tree,
