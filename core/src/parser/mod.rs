@@ -17513,7 +17513,8 @@ void Unknown::gone() {}\n";
                                         // six simultaneous 64 KiB claims are 384 KiB, so they MUST contend.
         let budget = Arc::new(ByteBudget::new(96 * 1024));
         let peak = Arc::new(AtomicU64::new(0));
-        let gate = Arc::new(Barrier::new(READERS));
+        // The sampler waits with the readers: started late, it saw nothing.
+        let gate = Arc::new(Barrier::new(READERS + 1));
         let ok = Arc::new(AtomicU64::new(0));
         let sampling = Arc::new(std::sync::atomic::AtomicBool::new(true));
 
@@ -17521,7 +17522,9 @@ void Unknown::gone() {}\n";
             let budget = budget.clone();
             let peak = peak.clone();
             let sampling = sampling.clone();
+            let gate = gate.clone();
             std::thread::spawn(move || {
+                gate.wait();
                 while sampling.load(Ordering::Relaxed) {
                     peak.fetch_max(budget.in_flight(), Ordering::Relaxed);
                     std::thread::yield_now();

@@ -1755,7 +1755,7 @@ impl<'a> ImportResolver<'a> {
         let direct = if key == "." {
             exports.get(".").or(Some(exports))
         } else {
-            exports.get(&key)
+            exports.get(key)
         };
         let (export, wildcard) = match direct {
             Some(export) => (export, None),
@@ -1764,7 +1764,7 @@ impl<'a> ImportResolver<'a> {
                     .as_object()?
                     .iter()
                     .filter_map(|(pattern, value)| {
-                        let captured = match_alias(pattern, &key)?;
+                        let captured = match_alias(pattern, key)?;
                         pattern.contains('*').then_some((pattern, value, captured))
                     })
                     .max_by_key(|(pattern, _, _)| pattern.len())?;
