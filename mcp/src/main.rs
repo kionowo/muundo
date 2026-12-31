@@ -3000,7 +3000,7 @@ mod tests {
         }
     }
 
-    // ── Boundary resolution: secure by default (Comment 2) ──────────────────
+    // ── Boundary resolution: secure by default ──────────────────
 
     /// Set both confinement variables, run `f`, and restore them. Process
     /// environment is global, so every boundary assertion runs inside ONE test
@@ -3977,7 +3977,7 @@ mod tests {
         assert!(parse_tool_call("nope", json!({})).is_err());
     }
 
-    // ── Panic containment (Comment 1) ───────────────────────────────────────
+    // ── Panic containment ───────────────────────────────────────
 
     /// A blocking task that panics with a filesystem path in its message must
     /// not leak that path: `run_analysis` logs the full JoinError to stderr and
@@ -4131,7 +4131,7 @@ mod tests {
         );
     }
 
-    // ── Control responses (responsiveness, Comment 5 prior) ─────────────────
+    // ── Control responses (responsiveness) ─────────────────
 
     #[test]
     fn control_responses_are_well_formed() {
@@ -4297,7 +4297,7 @@ mod tests {
         ));
     }
 
-    // ── Injectable input stream (Comment 2, this round) ─────────────────────
+    // ── Injectable input stream ─────────────────────
 
     /// `read_frame` reads from anything `AsyncBufRead`, so a test drives it with
     /// a scripted byte stream instead of stdin: two lines then EOF.
@@ -4325,7 +4325,7 @@ mod tests {
         assert!(matches!(read_frame(&mut reader).await, Frame::Eof));
     }
 
-    // ── Frame + envelope validation, version negotiation (Comment 5) ────────
+    // ── Frame + envelope validation, version negotiation ────────
 
     /// A frame whose bytes are not valid UTF-8 — here an invalid byte inside a
     /// JSON string that would be a tool's `root` — is reported as InvalidUtf8,
@@ -4727,7 +4727,7 @@ mod tests {
         );
     }
 
-    // ── Weighted memory admission (Comment 1, this round) ───────────────────
+    // ── Weighted memory admission ───────────────────
 
     /// The core invariant: at the default budget, `WORKER_COUNT` worst-case
     /// analyses PLUS the fixed encode and output buffers cannot exceed the
@@ -4822,7 +4822,7 @@ mod tests {
         );
     }
 
-    // ── Pending-job byte admission (Comment 1, this round) ──────────────────
+    // ── Pending-job byte admission ──────────────────
 
     /// Build a Ctx with a pending budget of exactly `jobs` near-cap jobs.
     fn ctx_with_pending_budget(jobs: usize) -> (Arc<Ctx>, mpsc::Receiver<Outgoing>) {

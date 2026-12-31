@@ -16949,7 +16949,7 @@ void Unknown::gone() {}\n";
         );
     }
 
-    // ── C4: deeply nested input must not overflow the stack ──
+    // ── Deeply nested input must not overflow the stack ──
     #[test]
     fn deeply_nested_source_walks_without_stack_overflow() {
         // Rust test threads get a ~2 MiB stack, so a *recursive* walk_tree would
@@ -16975,7 +16975,7 @@ void Unknown::gone() {}\n";
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // ── C1: read-time containment rejects a symlink swapped in after admission ──
+    // ── Read-time containment rejects a symlink swapped in after admission ──
     #[cfg(unix)]
     #[test]
     fn parse_file_contained_rejects_read_time_symlink_swap() {
@@ -17033,7 +17033,7 @@ void Unknown::gone() {}\n";
         let _ = fs::remove_dir_all(&outside);
     }
 
-    // ── C1 (parent-swap): a PARENT-directory symlink escaping the root must be
+    // ── A PARENT-directory symlink escaping the root must be
     //    rejected too — O_NOFOLLOW guards only the final component, so the
     //    opened-handle inode is validated against the in-tree canonical file. ──
     #[cfg(unix)]

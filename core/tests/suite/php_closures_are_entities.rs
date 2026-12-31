@@ -240,7 +240,7 @@ fn a_holder_written_otherwise_even_once_is_open() {
             "class Walker { public function walk($node, $name) { $node->$name = null; } } // public",
         ),
         // Redeclared `public` below the declaring class, then written from
-        // outside: the review's f1.
+        // outside.
         (
             CLOSURES.to_string(),
             "class Pub extends Base { public array $callbacks; }
@@ -302,7 +302,7 @@ class Two extends Base { public function f(One $o) { $o->callbacks = ['Node::mak
 
 /// A protected property is open to every class below the one DECLARING it,
 /// not only to the site's: `Two`, beside the site's `One`, writes
-/// `$o->callbacks` on a `One` (the review's f3).
+/// `$o->callbacks` on a `One`.
 #[test]
 fn a_sibling_below_the_declaring_class_may_write_the_holder() {
     let report = analysed(&[("src/P.php", SIBLING)]);

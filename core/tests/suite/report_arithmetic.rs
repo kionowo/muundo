@@ -344,7 +344,7 @@ fn every_published_number_is_derivable_from_the_published_report() {
 }
 
 // ---------------------------------------------------------------------------
-// check_verifiable's internal-consistency and provenance guards (Comment 1).
+// check_verifiable's internal-consistency and provenance guards.
 //
 // A report a verifier will re-run must be internally consistent and must carry
 // the configuration to reproduce it. These pin the two refusals against a REAL

@@ -38400,7 +38400,7 @@ object KHelper {
         assert_eq!(m["d"].depth, 1);
     }
 
-    // ── C5: aggregate limits apply to a single-file root too ──
+    // ── Aggregate limits apply to a single-file root too ──
     #[test]
     fn single_file_root_over_total_bytes_errors() {
         use std::fs;
@@ -38453,7 +38453,7 @@ object KHelper {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // ── C3: a filter token resolves to its language's FULL extension set, and
+    // ── A filter token resolves to its language's FULL extension set, and
     //        display names (csharp/kotlin/cpp) are accepted as tokens ──
     #[test]
     fn language_filter_resolves_full_extension_set_and_names() {
