@@ -62,7 +62,7 @@ tree-sitter-kotlin-ng = { package = "muundo-tree-sitter-kotlin-ng", path = "gram
 # the TypeScript grammar's fix; see grammars/tree-sitter-arkts/README.md.
 tree-sitter-arkts = { package = "muundo-tree-sitter-arkts", path = "grammars/tree-sitter-arkts", version = "=0.3.0-muundo.1" }
 tree-sitter-yaml = "=0.7.2"
-tree-sitter-php = "=0.25.2"
+tree-sitter-php = "=0.26.0"
 blake3 = "1.5"
 ignore = "0.4"
 json5 = "1.3"
