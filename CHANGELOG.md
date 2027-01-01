@@ -21,8 +21,17 @@ same tag.
   is resolved only when the target type is proven; unresolved or ambiguous
   references remain unresolved.
 
+- External language modules may explicitly normalize invalid UTF-8 bytes
+  in proven non-semantic regions before parsing. The engine allows only
+  replacement of invalid bytes by spaces, preserves every valid byte and
+  position, and retains the original file digest. Built-in readers remain
+  strict UTF-8.
+
 ### Fixed
 
+- A registered reader's explicit, conservative ambiguity verdict is
+  preserved through generic inference and warm resolution caches; it does
+  not become a guessed in-tree target.
 - A proven registered-language call placement survives generic post-processing
   when the target is still the same declaration.
 - Cyclomatic decisions represented by multiple sibling syntax nodes are counted
