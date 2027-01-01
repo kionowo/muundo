@@ -696,7 +696,8 @@ pub struct ParsedFile {
     /// Source decoded to text exactly once at parse time. The raw `Vec<u8>` is
     /// not retained: tree-sitter consumes the bytes during the parse call, the
     /// hash is computed before that, and every downstream pass needs only the
-    /// UTF-8 text (the file is validated as UTF-8 before this field is built).
+    /// UTF-8 text. An external module may have explicitly blanked invalid
+    /// non-semantic bytes without changing positions; source_hash remains raw.
     pub source_text: String,
     pub tree: tree_sitter::Tree,
     pub entities: Vec<Entity>,
@@ -5311,7 +5312,6 @@ pub(crate) fn parse_file_contained_with_identity(
         read_committed_source(path, containment_root, max_file_size, budget, cancel)?;
     let source_hash = blake3::hash(&source_bytes).to_hex().to_string();
 
-    refuse_non_utf8(path, &source_bytes)?;
     // This one string becomes the file component of every entity's qualified
     // name (`<file>::<name>`), the key of every per-file map the analyzer
     // builds, and the path in the emitted report — so it is derived HERE, once,
@@ -5338,6 +5338,8 @@ pub(crate) fn parse_file_contained_with_identity(
     // produced qualified names nothing could split and, once the spelling was
     // validated, no analysable files at all.
     let file_path = identity.as_str().to_string();
+    let (source_bytes, normalized_digest) =
+        normalize_external_bytes(path, language, &file_path, source_bytes)?;
 
     parse_read_source(
         ReadSource {
@@ -5346,6 +5348,7 @@ pub(crate) fn parse_file_contained_with_identity(
             file_path,
             source_bytes,
             source_hash,
+            normalized_digest,
         },
         options,
         None,
@@ -5362,10 +5365,12 @@ struct ReadSource<'p> {
     language: Language,
     /// What the report calls it.
     file_path: String,
-    /// Its bytes, validated as UTF-8.
+    /// Its position-preserving UTF-8 representation, validated as UTF-8.
     source_bytes: Vec<u8>,
-    /// Their digest.
+    /// Digest of the raw bytes, before optional external normalization.
     source_hash: String,
+    /// Digest of the normalized bytes when a module opted in.
+    normalized_digest: Option<String>,
 }
 
 /// Read `pf` again with the tree's syntax macros, from the bytes it kept:
@@ -5393,6 +5398,8 @@ pub(crate) fn parse_again_with(
         file_path: pf.file_path.clone(),
         source_bytes: pf.source_text.clone().into_bytes(),
         source_hash: pf.source_hash.clone(),
+        // Syntax macro re-parsing is for C/C++ (built-in strict UTF-8).
+        normalized_digest: None,
     };
     let again = parse_read_source(read, options, Some(macros), cancel, cache)?;
     let errors = |p: &ParsedFile| {
@@ -5456,6 +5463,7 @@ fn parse_read_source(
         file_path,
         source_bytes,
         source_hash,
+        normalized_digest,
     } = read;
     // A language module may rewrite the text before its grammar reads it;
     // the key holds the rewrite too, and the file keeps its own bytes.
@@ -5464,7 +5472,14 @@ fn parse_read_source(
     // size and budget gates as a parse, and the key holds their digest — so a
     // hit is the facts of exactly these bytes, under exactly this name.
     let cached = cache.map(|c| {
-        let rewritten = prepared.as_ref().map(|p| p.digest.as_str());
+        let prepared_digest = prepared.as_ref().map(|p| p.digest.as_str());
+        let normalized_key = normalized_digest.as_ref().map(|d| {
+            format!(
+                "raw-normalized:{d}:prepared:{}",
+                prepared_digest.unwrap_or("")
+            )
+        });
+        let rewritten = normalized_key.as_deref().or(prepared_digest);
         let key = crate::parse_cache::key(&source_hash, &file_path, options, macros, rewritten);
         (c, key)
     });
@@ -5475,6 +5490,7 @@ fn parse_read_source(
             file_path,
             source_bytes,
             source_hash,
+            normalized_digest,
         };
         return reuse_cached_parse(read, entry, options, macros, cancel, prepared);
     }
@@ -5814,6 +5830,61 @@ fn read_committed_source(
     let source_bytes = read_source_bytes(path, containment_root, max_file_size, &mut reservation)?;
     reservation.commit();
     Ok(source_bytes)
+}
+
+/// Only an external language may explicitly blank invalid non-semantic bytes.
+/// No valid source byte can change, and the raw source hash is untouched.
+fn normalize_external_bytes(
+    path: &Path,
+    language: Language,
+    file_path: &str,
+    raw: Vec<u8>,
+) -> Result<(Vec<u8>, Option<String>)> {
+    if std::str::from_utf8(&raw).is_ok() {
+        return Ok((raw, None));
+    }
+    if let Language::External(module) = language {
+        if let Some(normalized) = module.module().normalize_invalid_utf8(&raw, file_path) {
+            if valid_byte_normalization(&raw, &normalized) {
+                let digest = blake3::hash(&normalized).to_hex().to_string();
+                return Ok((normalized, Some(digest)));
+            }
+            return Err(Error::parse_at(
+                path,
+                format!(
+                    "language module '{}' invalid UTF-8 normalization for {file_path} must replace only invalid bytes with spaces and preserve every valid byte",
+                    module.name()
+                ),
+            ));
+        }
+    }
+    refuse_non_utf8(path, &raw)?;
+    Ok((raw, None))
+}
+
+/// Compare whole valid regions and each invalid UTF-8 sequence. This also
+/// proves line endings and byte positions are unchanged.
+fn valid_byte_normalization(raw: &[u8], normalized: &[u8]) -> bool {
+    if raw.len() != normalized.len() || std::str::from_utf8(normalized).is_err() {
+        return false;
+    }
+    let mut at = 0;
+    while at < raw.len() {
+        match std::str::from_utf8(&raw[at..]) {
+            Ok(_) => return raw[at..] == normalized[at..],
+            Err(err) => {
+                let invalid = at + err.valid_up_to();
+                let end = invalid + err.error_len().unwrap_or(raw.len() - invalid);
+                if raw[at..invalid] != normalized[at..invalid]
+                    || !normalized[invalid..end].iter().all(|&b| b == b' ')
+                {
+                    return false;
+                }
+                at = end;
+            }
+        }
+    }
+    true
 }
 
 /// Refuse a file whose bytes are not UTF-8.

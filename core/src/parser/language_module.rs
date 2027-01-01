@@ -168,6 +168,26 @@ pub trait LanguageModule: Send + Sync + 'static {
         false
     }
 
+    /// Optional, position-preserving handling of invalid UTF-8 bytes before
+    /// any text-based preparation. Called only for a registered external
+    /// module and only when the raw file is not valid UTF-8.
+    ///
+    /// The module may return a copy with invalid bytes replaced by ASCII
+    /// spaces, solely where it can prove they are non-semantic (for example
+    /// fixed-form comment text). Every valid UTF-8 byte and total length must
+    /// stay identical, including CR/LF. The engine validates this contract and
+    /// refuses any other replacement, as well as an undecodable result.
+    ///
+    /// The default refuses invalid UTF-8. Built-in language behaviour stays
+    /// strict; this is not a lossy decoder. The file's raw digest remains the
+    /// identity in reports/verification, and the cache includes the normalized
+    /// text's digest. Extractors see the positional UTF-8 representation: raw
+    /// non-UTF8 comment bytes cannot be returned as a Rust string.
+    fn normalize_invalid_utf8(&self, source: &[u8], file_path: &str) -> Option<Vec<u8>> {
+        let _ = (source, file_path);
+        None
+    }
+
     /// Rewrite one file's text before the grammar parses it, keeping every
     /// position; `None`, the default, parses the file as it is written.
     ///
