@@ -109,7 +109,11 @@ pub trait LanguageModule: Send + Sync + 'static {
     ///
     /// Entities need `file_path`, `line_number`, `end_line` and a
     /// `qualified_name` of the form `<file>::<scope>::<name>`; a call edge's
-    /// caller is such a name. `documented` is the module's to set, because the
+    /// caller is such a name. A call whose written declarations remain
+    /// ambiguous may explicitly use Undetermined with SeveralCandidates,
+    /// its raw callee repeated in wrote, and no placement, declaration line
+    /// or resolver claim. It remains open rather than being promoted by a
+    /// generic name guess. `documented` is the module's to set, because the
     /// engine does not know the language's comment syntax: left `None`, the
     /// entity counts as not assessed.
     fn extract(&self, input: &ExtractInput<'_>, out: &mut FileFacts);

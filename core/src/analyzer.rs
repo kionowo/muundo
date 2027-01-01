@@ -8480,6 +8480,8 @@ fn resolve_call_edges(
         Memo::open(store, &check, reading, root)
     });
     clock.lap("call resolution / answers read back");
+    let (ordinary, explicit_ambiguities) = separate_module_ambiguities(edges, &calls);
+    let edges = ordinary.as_ref();
     let mut resolved = resolve_each_edge(edges, &calls, memo.as_mut(), &ticker)?;
     clock.lap("call resolution / each edge");
     follow_the_chains(&mut resolved, edges, &calls, memo.as_mut(), &ticker)?;
@@ -8510,9 +8512,33 @@ fn resolve_call_edges(
     ));
     expand_the_c_macros(&mut resolved, parsed_files, entities, &calls);
     resolved.extend(instantiated);
+    resolved.extend(explicit_ambiguities);
     clock.lap("call resolution / ada parameterless calls");
     let keeping = memo.map(Memo::keep);
     Ok((resolved, keeping))
+}
+
+/// A registered reader can prove several written declarations fit where
+/// the generic name index sees one qualified name. Such explicitly
+/// unplaced calls must bypass both generic inference and the compact
+/// resolution memo, which intentionally does not store open reasons.
+/// Nothing is copied on the ordinary path when there are no such calls.
+fn separate_module_ambiguities<'a>(
+    edges: &'a [CallEdge],
+    calls: &CallResolver<'_>,
+) -> (std::borrow::Cow<'a, [CallEdge]>, Vec<CallEdge>) {
+    let explicit = |edge: &CallEdge| {
+        edge.open_reason == Some(OpenReason::SeveralCandidates)
+            && crate::open_reasons::registered_module_reports_ambiguity(
+                edge,
+                calls.file_language.get(edge.file_path.as_str()).copied(),
+            )
+    };
+    if !edges.iter().any(explicit) {
+        return (std::borrow::Cow::Borrowed(edges), Vec::new());
+    }
+    let (kept, ordinary) = edges.iter().cloned().partition(explicit);
+    (std::borrow::Cow::Owned(ordinary), kept)
 }
 
 /// The answers kept from the last analysis of this tree, and this

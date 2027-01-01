@@ -21,6 +21,24 @@ const IMPLICIT_THIS: [Language; 4] = [
     Language::Kotlin,
 ];
 
+/// A registered language can know that the source leaves several written
+/// declarations possible even when the generic name index collapses them.
+/// This conservative verdict carries no target or placement and must retain
+/// the actual written spelling; it cannot establish a graph edge.
+pub(crate) fn registered_module_reports_ambiguity(
+    edge: &CallEdge,
+    language: Option<Language>,
+) -> bool {
+    matches!(language, Some(Language::External(_)))
+        && edge.resolution == Some(CallResolution::Undetermined)
+        && edge.open_reason == Some(OpenReason::SeveralCandidates)
+        && !edge.callee.is_empty()
+        && edge.wrote.as_deref() == Some(edge.callee.as_str())
+        && edge.placed_by.is_none()
+        && edge.declaration_line.is_none()
+        && edge.resolved_by.is_none()
+}
+
 /// Give every `undetermined` edge the reason it stayed open.
 pub(crate) fn say_why_each_call_stayed_open(
     edges: &mut [CallEdge],
@@ -32,7 +50,13 @@ pub(crate) fn say_why_each_call_stayed_open(
         .iter_mut()
         .filter(|e| e.resolution == Some(CallResolution::Undetermined))
     {
-        edge.open_reason = Some(tree.why_open(edge));
+        let language = tree
+            .files
+            .get(edge.file_path.as_str())
+            .map(|(language, _)| *language);
+        if !registered_module_reports_ambiguity(edge, language) {
+            edge.open_reason = Some(tree.why_open(edge));
+        }
     }
 }
 
