@@ -193,6 +193,45 @@ build the first three the way the built-in extractors do, so `diff` and
 `verify` read them alike, and
 `muundo_core::metrics::cyclomatic::count_decisions` counts a complexity.
 
+**Module imports.** The default import rule remains case-sensitive path/stem
+matching. `LanguageModule::case_insensitive_file_stem_imports` opts into
+ASCII-insensitive full path-segment/file-stem matching. A language whose imports
+name declarations instead can opt into `LanguageModule::declared_module_imports`
+with `ModuleNameCase::Exact` or `ModuleNameCase::AsciiInsensitive` and offer each
+actual same-file `EntityKind::Module` under its importable name with
+`FileFacts::export(name, qualified_name)`. A unique matching file of that
+registered language is `in_tree`; missing or ambiguous names are `unresolved`,
+without guessing from a filename. Only real module exports, not callable or
+dangling exports, are indexed. `LanguageModule::is_known_external_import`
+can explicitly identify a standard-library or other known external name.
+In declared-module mode a real local declaration wins, ambiguity remains
+`unresolved`, and a known external name is `outside` only in the absence of
+local evidence. An explicit file operand (a path or name with an extension)
+can also resolve to an exact source-relative or absolute file of that language,
+never a guessed stem or unrelated basename. Other import policies retain the
+known-external override. The hook supplies no paths and the engine never
+delegates an in-tree placement.
+
+For declared-module adapters that also provide qualified inheritance names,
+`LanguageModule::qualified_type_references` opts into report-only resolution
+of previously unclassified `Extends` edges. The defining file must offer a
+real Class/Struct/Interface under the full name with
+`FileFacts::export("Module.Type", actual_type_qualified_name)` in addition to
+its real module export. Only an unambiguous module qualifier and exact type
+export in the same file yield `in_tree`; missing or ambiguous qualified names
+stay `unresolved`. Bare type references and existing adapter classifications
+are unchanged; the raw target is retained and these hierarchy edges remain
+excluded from file coupling and cycle metrics.
+
+A separate `LanguageModule::imported_type_references` opt-in permits a bare
+`Extends` reference only when every actual import of the source file uniquely
+names a declared local module and exactly one of those modules exports the
+matching full type. A local type of the same name, an imported declaration
+without unique export proof, a missing/external module, or competing imported
+types leave the bare reference unresolved. The engine does not look for
+homonyms elsewhere in the tree. The dependency `target` remains the bare
+name as written; only `resolved_target` and `resolution` are supplied.
+
 **Every type of the report is `#[non_exhaustive]`.** `Entity`, `CallEdge`,
 `Dependency`, `UseDefChain`, `EntityKind`, `CallResolution`, `Placement` and
 every other type of `muundo_core::models` can gain a field or a variant in a
@@ -1131,6 +1170,18 @@ made of it:
 
 `resolved_target` is a file this report claims about, so `verify` covers it:
 a report naming a file its manifest does not carry is refused as unverifiable.
+
+**`metadata`** is an optional object containing extractor-supplied evidence
+about the dependency as written, for example named import members and their
+aliases. It is not a resolution claim and the resolver does not reconstruct
+it. It is bounded and round-tripped like entity metadata, and the complete
+report verification compares it. If no evidence was recorded the field is
+omitted from JSON (the native Python getter returns an empty dictionary).
+Older reports without it remain readable; a strict reader built before the
+field was added may reject reports containing nonempty dependency metadata.
+A report diff lists metadata-only changes under `dependencies.metadata_changed`
+when an edge identity is unchanged, rather than inventing a structural edge
+addition or removal. The original reports retain the exact values.
 
 **`line`** is the line (1-based) of `source` the statement that wrote the import
 starts on — `import`, `from … import`, `require(…)`, `use`, `#include`, `with`,

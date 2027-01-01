@@ -7417,7 +7417,8 @@ fn resolve_call_edges(
         ctx,
     )
     .with_packages(&parser::declared_packages(parsed_files))
-    .with_top_level(&parser::kotlin_top_level(parsed_files));
+    .with_top_level(&parser::kotlin_top_level(parsed_files))
+    .with_declared_modules(parsed_files);
     let library_fields = [
         (true, library_fields(&libraries.python, &names)),
         (false, library_fields(&libraries.platform, &names)),
@@ -10766,7 +10767,54 @@ impl<'a> CallResolver<'a> {
         let resolved = self.the_extension_overload_the_receiver_names(e, resolved);
         let resolved = self.the_delegate_a_binding_holds(e, resolved);
         let resolved = self.a_static_php_member_a_base_declares(e, resolved);
-        self.the_constructor_rather_than_the_class(e, resolved)
+        let resolved = self.the_constructor_rather_than_the_class(e, resolved);
+        self.keep_the_module_placement(e, resolved)
+    }
+
+    /// An external extractor can provide the rule it used to place a call.
+    /// A generic local-scope lookup must not relabel an already proven
+    /// written-type call when both readers landed on exactly the same entity.
+    /// A module's claim alone is not enough: require the actual, same-language
+    /// qualified declaration and an unchanged generic answer. The recorded
+    /// name lookup also makes the cached answer depend on that declaration.
+    fn keep_the_module_placement(&self, input: &CallEdge, mut resolved: CallEdge) -> CallEdge {
+        use crate::models::CallResolution;
+        let Some(lang @ parser::Language::External(_)) =
+            self.file_language.get(input.file_path.as_str()).copied()
+        else {
+            return resolved;
+        };
+        if input.resolution != Some(CallResolution::InTree) || input.callee != resolved.callee {
+            return resolved;
+        }
+        let Some(placement) = input.placed_by else {
+            return resolved;
+        };
+        if matches!(
+            placement,
+            Placement::NothingDeclaresIt | Placement::Parameter | Placement::Local
+        ) {
+            return resolved;
+        }
+        let actual = input.callee.split_once("::").is_some_and(|(file, rest)| {
+            let name = rest.rsplit("::").next().unwrap_or(rest);
+            self.file_language.get(file) == Some(&lang)
+                && self
+                    .names
+                    .by_file_name
+                    .get(&(file, name))
+                    .is_some_and(|names| names.iter().any(|qn| *qn == input.callee))
+        });
+        if actual && resolved.resolution == Some(CallResolution::InTree) {
+            resolved.placed_by = Some(placement);
+        } else if !actual {
+            // Do not retain an explicit InTree claim to a missing declaration.
+            // A subsequent verified cross-family binding may still place it.
+            resolved.resolution = Some(CallResolution::Undetermined);
+            resolved.placed_by = None;
+            resolved.declaration_line = None;
+        }
+        resolved
     }
 
     /// A CLOSURE CALLED WHERE IT IS WRITTEN is that closure: the parser
@@ -27527,6 +27575,14 @@ fn redact_prefix(report: &mut AnalysisReport, dir: &Path) {
             .parameter_texts_mut()
             .for_each(|t| redact_root(t, &anchor));
     }
+    for d in &mut report.dependencies {
+        d.metadata
+            .values_mut()
+            .for_each(|v| redact_root_in_json(v, &anchor));
+        d.metadata
+            .parameter_texts_mut()
+            .for_each(|t| redact_root(t, &anchor));
+    }
     for h in &mut report.hotspots {
         h.reasons.iter_mut().for_each(|r| redact_root(r, &anchor));
     }
@@ -27580,6 +27636,12 @@ fn relativise_report_paths(report: &mut AnalysisReport, root: &Path) {
     for d in &mut report.dependencies {
         relativise_qualified(&mut d.source, dir);
         relativise_qualified(&mut d.target, dir);
+        d.metadata
+            .values_mut()
+            .for_each(|v| redact_root_in_json(v, &a));
+        d.metadata
+            .parameter_texts_mut()
+            .for_each(|t| redact_root(t, &a));
     }
     for c in &mut report.call_edges {
         relativise_qualified(&mut c.caller, dir);

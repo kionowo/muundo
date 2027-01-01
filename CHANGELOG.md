@@ -5,9 +5,28 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
-## Unreleased
+## 0.2.1 — Unreleased
+
+### Added
+
+- Registered language modules can opt in to case-insensitive file-stem imports
+  and to imports resolved against declared module names. Unique local source
+  declarations take precedence over known external names; ambiguous or
+  unproven targets remain unresolved. Explicit file paths are matched exactly.
+- Dependency edges can retain structured, bounded extractor metadata. Reports
+  without metadata remain readable; older strict readers may reject new
+  nonempty metadata. Empty metadata keeps the existing output shape.
+- Registered language modules can opt in to inheritance resolution through
+  qualified type references and uniquely resolved explicit imports. An edge
+  is resolved only when the target type is proven; unresolved or ambiguous
+  references remain unresolved.
 
 ### Fixed
+
+- A proven registered-language call placement survives generic post-processing
+  when the target is still the same declaration.
+- Cyclomatic decisions represented by multiple sibling syntax nodes are counted
+  without double-counting nested callable bodies.
 
 - `muundo view`: on a machine without WebGL, a search no longer replaces the
   message that says so. The viewer is Elili 0.1.1.

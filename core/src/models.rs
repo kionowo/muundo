@@ -1673,6 +1673,12 @@ pub struct Dependency {
     /// a build that did not record it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u32>,
+    /// Optional extractor-supplied evidence about this edge, as structured
+    /// JSON. The keys describe what the source wrote, not how the resolver
+    /// placed it; the resolver never changes them. Empty means not recorded.
+    #[serde(default, skip_serializing_if = "Metadata::is_empty")]
+    #[serde(deserialize_with = "bounded_entity_metadata")]
+    pub metadata: Metadata,
 }
 
 impl Dependency {
@@ -1697,6 +1703,7 @@ impl Dependency {
             resolved_target: None,
             resolution: None,
             line: None,
+            metadata: Metadata::default(),
         }
     }
 

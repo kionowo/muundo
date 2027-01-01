@@ -26,13 +26,59 @@ pub use super::position_map::PositionMap;
 /// crate's types.
 pub use tree_sitter;
 
+/// Case policy for imports naming declared modules rather than file stems.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ModuleNameCase {
+    /// A declaration matches the exact spelling of the import.
+    Exact,
+    /// ASCII letter case does not distinguish module names.
+    AsciiInsensitive,
+}
+
+/// Split an explicitly qualified module/type name, not a path or bare name.
+/// Both module and type must be written, with the last `.` or `::` separating
+/// them. No path, generic syntax or whitespace is inferred.
+pub(crate) fn qualified_type_parts(target: &str) -> Option<(&str, &str)> {
+    if target.contains(['/', '\\', '<', '>', '(', ')']) || target.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let (at, width) = match (target.rfind('.'), target.rfind("::")) {
+        (Some(dot), Some(colon)) if dot > colon => (dot, 1),
+        (_, Some(colon)) => (colon, 2),
+        (Some(dot), None) => (dot, 1),
+        (None, None) => return None,
+    };
+    let (module, name) = (&target[..at], &target[at + width..]);
+    (!module.is_empty() && !name.is_empty() && !name.contains(['.', ':'])).then_some((module, name))
+}
+
+/// Canonical key for an authored module/type pair under its opt-in policy.
+pub(crate) fn qualified_type_key(target: &str, case: ModuleNameCase) -> Option<String> {
+    let (module, name) = qualified_type_parts(target)?;
+    Some(match case {
+        ModuleNameCase::Exact => format!("{module}\0{name}"),
+        ModuleNameCase::AsciiInsensitive => format!(
+            "{}\0{}",
+            module.to_ascii_lowercase(),
+            name.to_ascii_lowercase()
+        ),
+    })
+}
+
+pub(crate) fn module_name_matches(a: &str, b: &str, case: ModuleNameCase) -> bool {
+    match case {
+        ModuleNameCase::Exact => a == b,
+        ModuleNameCase::AsciiInsensitive => a.eq_ignore_ascii_case(b),
+    }
+}
+
 /// One language, read by the engine from another crate.
 ///
-/// Every method but [`LanguageModule::prepare`] and
-/// [`LanguageModule::prepare_mapped`] is required: a module states what its
-/// language is and what one file of it holds, and nothing is inferred from a
-/// default. Both default to reading the file as written, so a module that
-/// needs no rewrite does not mention them.
+/// A module states what its language is and what one file of it holds.
+/// The optional preparation hooks default to reading the file as written,
+/// and import resolution defaults to the engine's case-sensitive generic
+/// rules.
 pub trait LanguageModule: Send + Sync + 'static {
     /// The name the language is reported and selected under (`"fortran"`):
     /// lowercase ASCII letters, digits and `_`, starting with a letter.
@@ -65,6 +111,62 @@ pub trait LanguageModule: Send + Sync + 'static {
     /// engine does not know the language's comment syntax: left `None`, the
     /// entity counts as not assessed.
     fn extract(&self, input: &ExtractInput<'_>, out: &mut FileFacts);
+
+    /// Whether import targets name file stems (or their path-segment suffixes)
+    /// in this language, ignoring ASCII letter case, as COBOL COPY does.
+    ///
+    /// The engine resolves a target only if exactly one file of this
+    /// registered language matches all of the target's trailing path
+    /// segments. It never rewrites the declared target. An absent or
+    /// ambiguous match is unresolved, not evidence of an outside dependency.
+    ///
+    /// This is opt-in: existing modules retain the generic case-sensitive
+    /// resolver and its classification.
+    fn case_insensitive_file_stem_imports(&self) -> bool {
+        false
+    }
+
+    /// Opt in when imports name declarations (`FileFacts::export` of a
+    /// same-file `EntityKind::Module`) instead of paths. A unique file of this
+    /// registered language exporting that name is the only possible match.
+    /// Missing and ambiguous module names are not guessed from a file stem.
+    /// Only an unambiguous explicit file operand may fall back to an exact
+    /// source-relative path of the same language. The selected case policy
+    /// supersedes the file-stem rule.
+    fn declared_module_imports(&self) -> Option<ModuleNameCase> {
+        None
+    }
+
+    /// Also resolve qualified `Extends` targets in reports via explicit type
+    /// exports (`FileFacts::export("Module.Type", actual_type_qualified_name)`).
+    /// Requires declared-module imports to be enabled. Only a unique actual
+    /// Class/Struct/Interface in the unique exported module's file can answer.
+    /// Bare targets and existing adapter classifications are left unchanged;
+    /// an unmatched qualified reference is unresolved, never guessed.
+    fn qualified_type_references(&self) -> bool {
+        false
+    }
+
+    /// Also permit bare `Extends` names whose source file imports only
+    /// uniquely declared local modules, exactly one of which exports the
+    /// type. Requires qualified type references. Local type shadowing,
+    /// unresolved/external imports and ambiguous or unproved imported type
+    /// declarations keep the reference unresolved. No global name search.
+    fn imported_type_references(&self) -> bool {
+        false
+    }
+
+    /// Is this authored import known to name something outside the analysed
+    /// tree (e.g. a standard library unit)? Only the module can know its own
+    /// language's external names; the engine never delegates an in-tree path
+    /// to the module. This deterministic, source-independent decision is part
+    /// of the module's versioned semantics. For declared-module imports,
+    /// actual local declarations (including ambiguity) and exact explicit
+    /// file operands take precedence. Only an absent local name can be
+    /// external. For the other import policies the hook supersedes matching.
+    fn is_known_external_import(&self, _target: &str) -> bool {
+        false
+    }
 
     /// Rewrite one file's text before the grammar parses it, keeping every
     /// position; `None`, the default, parses the file as it is written.

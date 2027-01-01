@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use super::is_config_governed;
-use super::Language;
+use super::language_module::ModuleNameCase;
+use super::{Language, ParsedFile};
 use crate::models::ConfigInputKind;
 
 mod composer;
@@ -97,6 +98,9 @@ pub struct FileIndexes {
     by_basename: HashMap<String, Vec<usize>>,
     /// Last STEM segment → indices, in order.
     generic_by_last_seg: HashMap<String, Vec<usize>>,
+    /// The same terminal buckets folded in ASCII case, allocated lazily only
+    /// if an external language opts into case-insensitive file-stem imports.
+    generic_by_folded_last_seg: std::sync::OnceLock<HashMap<String, Vec<usize>>>,
     /// file_path → its index (also the INTERNED file id for memo keys).
     file_id: HashMap<String, u32>,
     /// Canonicalised path per file, when the file exists. Needed because
@@ -154,9 +158,27 @@ impl FileIndexes {
             stems,
             by_basename,
             generic_by_last_seg,
+            generic_by_folded_last_seg: std::sync::OnceLock::new(),
             file_id,
             canonical,
         }
+    }
+
+    fn generic_candidates(&self, last: &str, folded: bool) -> Option<&[usize]> {
+        if !folded {
+            return self.generic_by_last_seg.get(last).map(Vec::as_slice);
+        }
+        let buckets = self.generic_by_folded_last_seg.get_or_init(|| {
+            let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+            for (last, indices) in &self.generic_by_last_seg {
+                buckets
+                    .entry(last.to_ascii_lowercase())
+                    .or_default()
+                    .extend_from_slice(indices);
+            }
+            buckets
+        });
+        buckets.get(&last.to_ascii_lowercase()).map(Vec::as_slice)
     }
 }
 
@@ -663,6 +685,10 @@ pub struct ImportResolver<'a> {
     /// any file name, so `import lib.helper` names a file only through what
     /// the files of `lib` declare. Set by [`Self::with_top_level`].
     top_level: crate::reads::Recorded<HashMap<String, Vec<usize>>>,
+    /// Verified same-file module exports, scoped to one registered language.
+    /// Empty for languages that do not opt in. Lookups are recorded like the
+    /// other declared-name tables for call-resolution cache witnesses.
+    declared_modules: crate::reads::Recorded<HashMap<String, Vec<usize>>>,
     /// Shared immutable per-file indexes (stems, basename buckets, terminal-
     /// segment buckets, file ids) — built ONCE per analysis via the context
     /// (see [`FileIndexes`]) and reused by every pass's resolver, not rebuilt
@@ -708,6 +734,15 @@ pub struct ImportResolver<'a> {
     /// The Go files of each package directory, tests left out, in path order:
     /// built once, on the first Go import asked about.
     go_packages: std::cell::OnceCell<HashMap<PathBuf, Vec<usize>>>,
+}
+
+/// A registration name is ASCII and cannot contain NUL, so the separator
+/// keeps the language and its authored module name unambiguous.
+fn declared_module_key(language: &str, name: &str, case: ModuleNameCase) -> String {
+    match case {
+        ModuleNameCase::Exact => format!("{language}\0{name}"),
+        ModuleNameCase::AsciiInsensitive => format!("{language}\0{}", name.to_ascii_lowercase()),
+    }
 }
 
 /// Last path segment of `p` (after the final `/` or `\`). Case-sensitive, to
@@ -1006,6 +1041,7 @@ impl<'a> ImportResolver<'a> {
             file_source: crate::reads::Recorded::new(310, file_source),
             packages: crate::reads::Recorded::new(311, HashMap::new()),
             top_level: crate::reads::Recorded::new(312, HashMap::new()),
+            declared_modules: crate::reads::Recorded::new(313, HashMap::new()),
             indexes,
             ctx,
             containment_root,
@@ -1044,6 +1080,34 @@ impl<'a> ImportResolver<'a> {
                     .entry(name.clone())
                     .or_default()
                     .push(i);
+            }
+        }
+        self
+    }
+
+    /// Index only genuine module declarations exported by opted-in languages.
+    /// The engine derives the file index itself: a plugin cannot name an
+    /// arbitrary path, nor can a dangling export create a resolution.
+    pub(crate) fn with_declared_modules(mut self, files: &[ParsedFile]) -> Self {
+        for file in files {
+            let Language::External(module) = file.language else {
+                continue;
+            };
+            let Some(case) = module.module().declared_module_imports() else {
+                continue;
+            };
+            let Some(index) = self.indexes.file_id.get(file.file_path.as_str()).copied() else {
+                continue;
+            };
+            for symbol in &file.facts.declared_import_modules {
+                let key = declared_module_key(module.name(), symbol, case);
+                let candidates = self.declared_modules.building().entry(key).or_default();
+                // Repeated offers of the same symbol by one file are one
+                // dependency target. Distinct files remain ambiguous.
+                let index = index as usize;
+                if candidates.last() != Some(&index) {
+                    candidates.push(index);
+                }
             }
         }
         self
@@ -1337,13 +1401,30 @@ impl<'a> ImportResolver<'a> {
     /// route, a Python explicit-relative import, and a TypeScript specifier the
     /// project's OWN `tsconfig.json` claims with a `paths` alias — the config
     /// says that name belongs to this tree, so failing to find it is a gap and
-    /// not a package. Everything else answers no: `express` with no config that
+    /// not a package. An external language that opts into case-insensitive
+    /// file-stem imports also declares its targets to be of this tree.
+    /// Everything else answers no: `express` with no config that
     /// mentions it is a package as far as anything here can tell, and saying
     /// more would be inventing.
     pub fn targets_this_tree(&self, target: &str, source_file: &str) -> bool {
         let target = target.trim().trim_matches('"').trim_matches('\'');
         if target.is_empty() {
             return false;
+        }
+        // A declared module is evidence about this tree, even when its name
+        // also names a standard-library unit. Ambiguous local declarations
+        // must not be reclassified as outside. Only an absent name can fall
+        // back to the module's known-external policy.
+        if let Some(Language::External(module)) = self.file_language.get(source_file).copied() {
+            let implementation = module.module();
+            if let Some(case) = implementation.declared_module_imports() {
+                let key = declared_module_key(module.name(), target, case);
+                return self.declared_modules.contains_key(&key)
+                    || !implementation.is_known_external_import(target);
+            }
+            if implementation.is_known_external_import(target) {
+                return false;
+            }
         }
         // A relative path, in every language that writes one this way.
         if target.starts_with("./") || target.starts_with("../") {
@@ -1360,6 +1441,9 @@ impl<'a> ImportResolver<'a> {
                 language @ (Language::Java | Language::Kotlin | Language::CSharp | Language::Php),
             ) => self.a_package_or_a_claimed_class(language, target, source_file),
             Some(Language::Go) => self.go_package_dir(target, source_file).is_some(),
+            Some(Language::External(module)) => {
+                module.module().case_insensitive_file_stem_imports()
+            }
             _ => false,
         }
     }
@@ -1444,6 +1528,133 @@ impl<'a> ImportResolver<'a> {
         }
     }
 
+    /// Report-only inheritance evidence for registered languages. Qualified
+    /// references use a unique declared module and exact type export. Bare
+    /// references additionally need the explicit imported-type opt-in and a
+    /// proven unique candidate among actual imports of the source file.
+    pub(crate) fn classify_type_reference(
+        &self,
+        target: &str,
+        source: &str,
+        parsed_files: &[ParsedFile],
+        imports: &[&str],
+    ) -> Option<(Option<usize>, crate::models::DependencyResolution)> {
+        use super::language_module::{qualified_type_key, qualified_type_parts};
+        use crate::models::DependencyResolution;
+        let (source_file, _) = source.split_once("::")?;
+        let Language::External(module) = self.file_language.get(source_file).copied()? else {
+            return None;
+        };
+        let implementation = module.module();
+        if !implementation.qualified_type_references() {
+            return None;
+        }
+        let case = implementation.declared_module_imports()?;
+        let found = if let Some((qualifier, _)) = qualified_type_parts(target) {
+            let type_key = qualified_type_key(target, case)?;
+            let module_key = declared_module_key(module.name(), qualifier, case);
+            match self.declared_modules.get(&module_key).map(Vec::as_slice) {
+                Some([index])
+                    if parsed_files.get(*index).is_some_and(|file| {
+                        file.file_path == self.file_paths[*index]
+                            && file
+                                .facts
+                                .qualified_import_types
+                                .binary_search(&type_key)
+                                .is_ok()
+                    }) =>
+                {
+                    Some(*index)
+                }
+                _ => None,
+            }
+        } else if implementation.imported_type_references()
+            && !target.is_empty()
+            && target
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+        {
+            self.imported_type_reference(
+                source_file,
+                target,
+                module.name(),
+                case,
+                parsed_files,
+                imports,
+            )
+        } else {
+            return None;
+        };
+        Some((
+            found,
+            if found.is_some() {
+                DependencyResolution::InTree
+            } else {
+                DependencyResolution::Unresolved
+            },
+        ))
+    }
+
+    /// A bare type can only be placed if every actual import names a unique
+    /// local declared module and exactly one of those modules exports the
+    /// full qualified type. A local type may shadow it; an imported module
+    /// holding that type name without proof may make it ambiguous. Neither
+    /// gap can be repaired from global type names or standard library guesses.
+    fn imported_type_reference(
+        &self,
+        source: &str,
+        target: &str,
+        language: &str,
+        case: ModuleNameCase,
+        parsed_files: &[ParsedFile],
+        imports: &[&str],
+    ) -> Option<usize> {
+        use super::language_module::{module_name_matches, qualified_type_key};
+        let local = |file: &ParsedFile| {
+            file.facts
+                .local_type_names
+                .iter()
+                .any(|name| module_name_matches(name, target, case))
+        };
+        let source_index = self.indexes.file_id.get(source).copied()? as usize;
+        let source_file = parsed_files.get(source_index)?;
+        if source_file.file_path != source || local(source_file) || imports.is_empty() {
+            return None;
+        }
+        let mut found: Option<(usize, String)> = None;
+        for authored in imports {
+            let qualifier = authored.trim().trim_matches('"').trim_matches('\'');
+            let module_key = declared_module_key(language, qualifier, case);
+            let [index] = self.declared_modules.get(&module_key)?.as_slice() else {
+                return None;
+            };
+            let file = parsed_files.get(*index)?;
+            if file.file_path != self.file_paths[*index] {
+                return None;
+            }
+            let type_key = qualified_type_key(&format!("{qualifier}.{target}"), case)?;
+            if file
+                .facts
+                .qualified_import_types
+                .binary_search(&type_key)
+                .is_ok()
+            {
+                if let Some((prior, key)) = found.as_ref() {
+                    if prior != index || key != &type_key {
+                        return None;
+                    }
+                } else {
+                    found = Some((*index, type_key));
+                }
+            } else if local(file) {
+                // A real type name held by this imported file but not
+                // uniquely exported is not evidence that it is absent.
+                return None;
+            }
+        }
+        found.map(|(index, _)| index)
+    }
+
     /// Main entry point. Returns index into `file_paths`.
     ///
     /// Memoized on the NORMALIZED `(source_file, target)` pair in the shared
@@ -1523,8 +1734,53 @@ impl<'a> ImportResolver<'a> {
                 .or_else(|| self.a_type_of_a_package(target)),
             Some(Language::C | Language::Cpp) => self.resolve_include(target, source_file),
             Some(Language::Php) => self.resolve_php_class(target, source_file),
+            Some(lang @ Language::External(module)) => {
+                let implementation = module.module();
+                if let Some(case) = implementation.declared_module_imports() {
+                    let key = declared_module_key(module.name(), target, case);
+                    match self.declared_modules.get(&key).map(Vec::as_slice) {
+                        Some([file]) => Some(*file),
+                        Some(_) => None, // local ambiguity is never an external name
+                        None => self.resolve_declared_explicit_file(target, source_file, lang),
+                    }
+                } else if implementation.is_known_external_import(target) {
+                    None
+                } else if implementation.case_insensitive_file_stem_imports() {
+                    self.resolve_generic_with_policy(target, Some(lang))
+                } else {
+                    self.resolve_generic(target)
+                }
+            }
             _ => self.resolve_generic(target),
         }
+    }
+
+    /// A declared-module language can also write an explicit file operand.
+    /// A path separator or extension is necessary; a bare module stem is
+    /// never a filename guess. Reuse the include lookup, but accept only an
+    /// exact native path in the same registered language (not a suffix or
+    /// unrelated basename). The written path is relative to the source file,
+    /// or absolute where the source explicitly used an absolute path.
+    fn resolve_declared_explicit_file(
+        &self,
+        target: &str,
+        source_file: &str,
+        language: Language,
+    ) -> Option<usize> {
+        if !target.contains(['/', '\\'])
+            && !Path::new(target)
+                .extension()
+                .is_some_and(|extension| !extension.is_empty())
+        {
+            return None;
+        }
+        let written = target.replace('\\', "/");
+        let index = self.resolve_include(&written, source_file)?;
+        let file = self.file_paths.get(index)?;
+        let expected = normalize(&self.native(source_file).parent()?.join(&written));
+        (self.file_language.get(file.as_str()) == Some(&language)
+            && normalize(&self.native(file)) == expected)
+            .then_some(index)
     }
 
     // ---------- C / C++ ----------
@@ -2193,8 +2449,13 @@ impl<'a> ImportResolver<'a> {
     }
 
     /// The tables this resolver notes the lookups of; see [`crate::reads`].
-    pub(crate) fn tables(&self) -> [&dyn crate::reads::Table; 3] {
-        [&self.file_source, &self.packages, &self.top_level]
+    pub(crate) fn tables(&self) -> [&dyn crate::reads::Table; 4] {
+        [
+            &self.file_source,
+            &self.packages,
+            &self.top_level,
+            &self.declared_modules,
+        ]
     }
 
     /// What `question` answers now, as [`crate::reads`] digests it; `None`
@@ -3127,13 +3388,39 @@ impl<'a> ImportResolver<'a> {
     /// Resolve by the LAST SEGMENT, for every language with no rule of its own:
     /// exactly one file whose path stem ends with the target's segments.
     fn resolve_generic(&self, target: &str) -> Option<usize> {
-        let t = target.replace("::", "/").replace('.', "/");
-        let mut t = t.as_str();
-        while let Some(rest) = t.strip_prefix("./").or_else(|| t.strip_prefix("../")) {
-            t = rest;
+        self.resolve_generic_with_policy(target, None)
+    }
+
+    /// The same segment-suffix algorithm, with the case-insensitive rule
+    /// restricted to files of the registered language that opts into it.
+    fn resolve_generic_with_policy(
+        &self,
+        target: &str,
+        opted_in: Option<Language>,
+    ) -> Option<usize> {
+        let normalized = if opted_in.is_some() {
+            // File-stem imports name files, not a dot-separated module
+            // hierarchy: a literal dot in a stem is not a directory.
+            target.replace('\\', "/")
+        } else {
+            target.replace("::", "/").replace('.', "/")
+        };
+        let mut t = normalized.as_str();
+        if opted_in.is_some() {
+            // A stem suffix is relative and consists of actual path segments.
+            // Do not turn a rooted/traversing path into a guess at a stem.
+            if t.split('/')
+                .any(|segment| matches!(segment, "" | "." | ".."))
+            {
+                return None;
+            }
+        } else {
+            while let Some(rest) = t.strip_prefix("./").or_else(|| t.strip_prefix("../")) {
+                t = rest;
+            }
+            // Trim separators on both ends so the terminal segment is exact.
+            t = t.trim_start_matches('/').trim_end_matches('/');
         }
-        // Trim separators on both ends so the terminal segment is exact.
-        let t = t.trim_start_matches('/').trim_end_matches('/');
         if t.is_empty() {
             return None;
         }
@@ -3146,13 +3433,19 @@ impl<'a> ImportResolver<'a> {
         // one must have target as a segment-suffix. Look up only that bucket and
         // test the suffix on the raw strings (no per-stem Vec split allocation).
         let last_seg = t.rsplit('/').next().unwrap_or(t);
-        let candidates = {
-            let v = self.indexes.generic_by_last_seg.get(last_seg)?;
-            v.as_slice()
-        };
+        let candidates = self
+            .indexes
+            .generic_candidates(last_seg, opted_in.is_some())?;
         let mut found: Option<usize> = None;
         for &i in candidates {
-            if is_segment_suffix(&self.indexes.stems[i], t) {
+            // A COPY book cannot be resolved to a similarly named Python
+            // module (or another registered language's file).
+            if opted_in.is_some_and(|lang| {
+                self.file_language.get(self.file_paths[i].as_str()) != Some(&lang)
+            }) {
+                continue;
+            }
+            if is_segment_suffix_with_case(&self.indexes.stems[i], t, opted_in.is_some()) {
                 if found.is_some() {
                     // A second full-suffix match → ambiguous, as before.
                     return None;
@@ -3333,11 +3626,25 @@ fn ends_with_on_segment_boundary(haystack: &str, needle: &str) -> bool {
 /// does NOT match `"auth"`. Both `/` and `\` count as boundaries so a Windows
 /// path with unconverted separators still segments correctly.
 fn is_segment_suffix(stem: &str, target: &str) -> bool {
-    if target.is_empty() || !stem.ends_with(target) {
+    is_segment_suffix_with_case(stem, target, false)
+}
+
+fn is_segment_suffix_with_case(stem: &str, target: &str, ignore_ascii_case: bool) -> bool {
+    if target.is_empty() {
         return false;
     }
-    let prefix_len = stem.len() - target.len();
-    prefix_len == 0 || matches!(stem.as_bytes()[prefix_len - 1], b'/' | b'\\')
+    let Some(prefix_len) = stem.len().checked_sub(target.len()) else {
+        return false;
+    };
+    if prefix_len != 0 && !matches!(stem.as_bytes()[prefix_len - 1], b'/' | b'\\') {
+        return false;
+    }
+    let suffix = &stem.as_bytes()[prefix_len..];
+    if ignore_ascii_case {
+        suffix.eq_ignore_ascii_case(target.as_bytes())
+    } else {
+        suffix == target.as_bytes()
+    }
 }
 
 /// The deepest `{`/`[` nesting in `text`, ignoring brackets inside strings.
@@ -5183,6 +5490,20 @@ mod tests {
         assert!(ends_with_on_segment_boundary("a\\b\\auth.rs", "auth.rs"));
         // Empty needle never matches.
         assert!(!ends_with_on_segment_boundary("/x/auth.rs", ""));
+    }
+
+    #[test]
+    fn case_folded_stem_index_is_built_only_when_requested() {
+        let files = vec!["a/Auth.cpy".to_string(), "b/auth.cpy".to_string()];
+        let indexes = FileIndexes::build(&files, Path::new("."));
+        assert_eq!(indexes.generic_candidates("Auth", false), Some(&[0][..]));
+        assert!(indexes.generic_by_folded_last_seg.get().is_none());
+
+        let mut folded = indexes.generic_candidates("AUTH", true).unwrap().to_vec();
+        folded.sort_unstable();
+        assert_eq!(folded, [0, 1]);
+        assert!(indexes.generic_by_folded_last_seg.get().is_some());
+        assert_eq!(indexes.generic_candidates("Auth", false), Some(&[0][..]));
     }
 
     #[test]

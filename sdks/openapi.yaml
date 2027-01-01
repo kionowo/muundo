@@ -493,4 +493,14 @@ components:
           type: array
           items:
             type: object
+        dependencies:
+          type: array
+          items:
+            type: object
+            properties:
+              metadata:
+                type: object
+                description: Optional extractor-supplied evidence about a dependency. Omitted when empty; not a resolution claim.
+                additionalProperties: true
+            additionalProperties: true
       additionalProperties: true

@@ -114,6 +114,11 @@ pub struct EdgeChanges {
     pub removed: Vec<String>,
     /// Present in both, at a different line.
     pub moved: usize,
+    /// Existing dependency edges whose authored metadata changed. Separate
+    /// from added/removed structural edges; absent for call-only diffs and
+    /// when no dependency metadata changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub metadata_changed: Vec<String>,
 }
 
 /// A per-entity metric that moved.
@@ -396,6 +401,10 @@ fn cut(out: &mut ReportDiff, max: usize, truncated: &mut Vec<Truncation>) {
     cut_list!(out.calls.removed, "calls.removed");
     cut_list!(out.dependencies.added, "dependencies.added");
     cut_list!(out.dependencies.removed, "dependencies.removed");
+    cut_list!(
+        out.dependencies.metadata_changed,
+        "dependencies.metadata_changed"
+    );
     cut_list!(out.metrics, "metrics");
     cut_list!(out.module_use_def_changed, "module_use_def_changed");
     cut_list!(out.revalidate.entities, "revalidate.entities");
@@ -725,36 +734,47 @@ fn diff_calls(before: &AnalysisReport, after: &AnalysisReport) -> EdgeChanges {
     changes
 }
 
-/// Dependency edges, by source, target and kind.
+/// Dependency edges, by source, target, kind and resolution. More than one
+/// occurrence of an import can carry different evidence, so compare the set
+/// of authored metadata records for each identity, not merely the last row.
 fn diff_dependencies(before: &AnalysisReport, after: &AnalysisReport) -> EdgeChanges {
-    let index = |report: &AnalysisReport| -> BTreeMap<String, String> {
-        report
-            .dependencies
-            .iter()
-            .map(|d| {
-                let kind = serde_json::to_string(&d.dep_type).unwrap_or_default();
-                let resolution = d
-                    .resolution
-                    .map(|r| r.code().to_string())
-                    .unwrap_or_default();
-                (
-                    format!(
-                        "{}\u{1f}{}\u{1f}{kind}\u{1f}{resolution}",
-                        d.source, d.target
-                    ),
-                    edge_label(&d.source, &d.target),
-                )
-            })
-            .collect()
+    let index = |report: &AnalysisReport| -> BTreeMap<String, (String, bool, BTreeSet<String>)> {
+        let mut edges = BTreeMap::<String, (String, bool, BTreeSet<String>)>::new();
+        for d in &report.dependencies {
+            let kind = serde_json::to_string(&d.dep_type).unwrap_or_default();
+            let resolution = d
+                .resolution
+                .map(|r| r.code().to_string())
+                .unwrap_or_default();
+            let key = format!(
+                "{}\u{1f}{}\u{1f}{kind}\u{1f}{resolution}",
+                d.source, d.target
+            );
+            let (_, has_empty, records) = edges
+                .entry(key)
+                .or_insert_with(|| (edge_label(&d.source, &d.target), false, BTreeSet::new()));
+            // An empty row is still a possible occurrence of this edge. It
+            // is not confused with a metadata-bearing occurrence.
+            if d.metadata.is_empty() {
+                *has_empty = true;
+            } else {
+                records.insert(serde_json::to_string(&d.metadata).unwrap_or_default());
+            }
+        }
+        edges
     };
     let (old, new) = (index(before), index(after));
     let mut changes = EdgeChanges::default();
-    for (key, label) in &new {
-        if !old.contains_key(key) {
-            changes.added.push(label.clone());
+    for (key, (label, has_empty, evidence)) in &new {
+        match old.get(key) {
+            None => changes.added.push(label.clone()),
+            Some((_, had_empty, was)) if has_empty != had_empty || was != evidence => {
+                changes.metadata_changed.push(label.clone())
+            }
+            Some(_) => {}
         }
     }
-    for (key, label) in &old {
+    for (key, (label, _, _)) in &old {
         if !new.contains_key(key) {
             changes.removed.push(label.clone());
         }
@@ -1167,7 +1187,10 @@ impl EntityChanges {
 impl EdgeChanges {
     /// Did any edge appear, go or shift line?
     fn touched(&self) -> bool {
-        !self.added.is_empty() || !self.removed.is_empty() || self.moved > 0
+        !self.added.is_empty()
+            || !self.removed.is_empty()
+            || self.moved > 0
+            || !self.metadata_changed.is_empty()
     }
 }
 

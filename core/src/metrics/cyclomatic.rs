@@ -415,9 +415,24 @@ pub fn count_decisions(
     decisions: &[&str],
     nested_callables: &[&str],
 ) -> u32 {
-    let mut count: u32 = 1;
     let mut stack: Vec<tree_sitter::Node> = Vec::new();
     push_children(&mut stack, node);
+    count_decisions_in_nodes(stack, source, decisions, nested_callables)
+}
+
+/// Cyclomatic complexity of one callable whose body is a sequence of
+/// sibling nodes rather than a single grammar subtree (e.g. paragraphs
+/// in a flat COBOL PROCEDURE DIVISION). Counts root statements as well as
+/// descendants, with one base complexity for the entire body. Pass
+/// disjoint body nodes; nested callables are still pruned by the engine.
+pub fn count_decisions_in_nodes<'tree>(
+    nodes: impl IntoIterator<Item = tree_sitter::Node<'tree>>,
+    source: &str,
+    decisions: &[&str],
+    nested_callables: &[&str],
+) -> u32 {
+    let mut count: u32 = 1;
+    let mut stack: Vec<_> = nodes.into_iter().collect();
     while let Some(n) = stack.pop() {
         if nested_callables.contains(&n.kind()) {
             continue;
@@ -948,6 +963,23 @@ mod tests {
         let counted = count_decisions(f, source, &["if_statement"], &["function_definition"]);
         // 1, the `if`, the `and`; `g`'s `if` is g's.
         assert_eq!(counted, 3);
+    }
+
+    #[test]
+    fn count_decisions_in_nodes_counts_sibling_statement_roots_once() {
+        let source = "if a and b:\n    pass\nif c:\n    pass\ndef g():\n    if d:\n        pass\n";
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&tree_sitter_python::LANGUAGE.into())
+            .unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        let root = tree.root_node();
+        let mut cursor = root.walk();
+        let body = root.named_children(&mut cursor).collect::<Vec<_>>();
+        assert_eq!(
+            count_decisions_in_nodes(body, source, &["if_statement"], &["function_definition"]),
+            4
+        );
     }
 
     /// The metrics-by-entity JOIN is by `qualified_name`, and that name is built

@@ -426,6 +426,17 @@ pub struct PyDependency {
     /// no statement wrote.
     #[pyo3(get)]
     pub line: Option<u32>,
+    /// Optional dependency evidence, as native Python JSON values.
+    pub metadata: BTreeMap<String, serde_json::Value>,
+}
+
+#[pymethods]
+impl PyDependency {
+    /// The edge's metadata: a fresh nested dict, empty when not recorded.
+    #[getter]
+    fn metadata(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        metadata_to_py(py, &self.metadata)
+    }
 }
 
 impl From<core::Dependency> for PyDependency {
@@ -448,6 +459,7 @@ impl From<core::Dependency> for PyDependency {
             resolved_target: d.resolved_target,
             resolution: d.resolution.map(|r| r.code().to_string()),
             line: d.line,
+            metadata: d.metadata.to_map(),
         }
     }
 }

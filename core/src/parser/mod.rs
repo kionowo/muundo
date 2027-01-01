@@ -1114,6 +1114,20 @@ pub(crate) struct PrematFacts {
     /// built-in language.
     #[serde(default)]
     pub(crate) module_links: language_module::ModuleLinks,
+    /// Verified same-file module exports, materialized while entities are
+    /// still held by this file. The analyzer moves them into the report before
+    /// the import resolver runs; the parse cache carries these names instead.
+    #[serde(default)]
+    pub(crate) declared_import_modules: Vec<String>,
+    /// Sorted unique keys of explicitly qualified exported types, verified
+    /// against actual same-file declarations before entities are drained.
+    #[serde(default)]
+    pub(crate) qualified_import_types: Vec<String>,
+    /// Actual same-file type names for conservative bare-reference shadow
+    /// and ambiguity checks. Only collected for the separate imported-type
+    /// reference opt-in, not ordinary language analyses.
+    #[serde(default)]
+    pub(crate) local_type_names: Vec<String>,
     /// What each function's closure parameters are given, from their `Fn`
     /// bounds: `(line, function, "0:Arg")` (Rust).
     #[serde(default)]
@@ -5573,6 +5587,53 @@ fn parse_read_source(
     // folded `cyclomatic` above. This lets the analyzer drop the tree before the
     // serial passes run instead of retaining every file's AST (peak RSS).
     let mut facts = prematerialize_facts(&tree, read_as, &file_path, language);
+    if let Language::External(module) = language {
+        if let Some(case) = module.module().declared_module_imports() {
+            // Mapped extraction already discarded synthetic/inserted entities.
+            // Only symbols offered for real module declarations of this very
+            // file can name it in a later import; reject a dangling export.
+            let declarations: std::collections::HashSet<&str> = entities
+                .iter()
+                .filter(|entity| {
+                    entity.file_path == file_path
+                        && entity.entity_type == crate::models::EntityKind::Module
+                })
+                .map(|entity| entity.qualified_name.as_str())
+                .collect();
+            facts.declared_import_modules = module_links
+                .exports
+                .iter()
+                .filter(|export| {
+                    !export.symbol.is_empty() && declarations.contains(export.entity.as_str())
+                })
+                .map(|export| export.symbol.clone())
+                .collect();
+            if module.module().qualified_type_references() {
+                facts.qualified_import_types = verified_qualified_type_exports(
+                    &entities,
+                    &module_links,
+                    &facts.declared_import_modules,
+                    &file_path,
+                    case,
+                );
+                if module.module().imported_type_references() {
+                    facts.local_type_names = entities
+                        .iter()
+                        .filter(|entity| {
+                            entity.file_path == file_path
+                                && matches!(
+                                    entity.entity_type,
+                                    crate::models::EntityKind::Class
+                                        | crate::models::EntityKind::Struct
+                                        | crate::models::EntityKind::Interface
+                                )
+                        })
+                        .map(|entity| entity.name.clone())
+                        .collect();
+                }
+            }
+        }
+    }
     facts.module_links = module_links;
     add_the_inline_namespaces_macros_open(&mut facts, macros, language, (&tree, &source_str));
 
@@ -10940,6 +11001,64 @@ fn build_import_reachability(
     }
 }
 
+/// Materialize only explicit qualified type exports of this file, under a
+/// verified module symbol and tied to an actual, unique type declaration.
+/// Different declarations offered under one qualified symbol are ambiguous.
+fn verified_qualified_type_exports(
+    entities: &[crate::models::Entity],
+    links: &language_module::ModuleLinks,
+    modules: &[String],
+    file: &str,
+    case: language_module::ModuleNameCase,
+) -> Vec<String> {
+    use crate::models::EntityKind;
+    use language_module::{module_name_matches, qualified_type_key, qualified_type_parts};
+    let mut actual = HashMap::<&str, Option<&crate::models::Entity>>::new();
+    for entity in entities.iter().filter(|entity| {
+        entity.file_path == file
+            && matches!(
+                entity.entity_type,
+                EntityKind::Class | EntityKind::Struct | EntityKind::Interface
+            )
+    }) {
+        actual
+            .entry(&entity.qualified_name)
+            .and_modify(|held| *held = None)
+            .or_insert(Some(entity));
+    }
+    let mut offered = std::collections::BTreeMap::<String, Option<&str>>::new();
+    for export in &links.exports {
+        let Some((module, name)) = qualified_type_parts(&export.symbol) else {
+            continue;
+        };
+        if !modules
+            .iter()
+            .any(|known| module_name_matches(known, module, case))
+        {
+            continue;
+        }
+        let Some(Some(entity)) = actual.get(export.entity.as_str()) else {
+            continue;
+        };
+        if !module_name_matches(&entity.name, name, case) {
+            continue;
+        }
+        let key = qualified_type_key(&export.symbol, case).expect("qualified symbol just checked");
+        offered
+            .entry(key)
+            .and_modify(|held| {
+                if *held != Some(export.entity.as_str()) {
+                    *held = None;
+                }
+            })
+            .or_insert(Some(export.entity.as_str()));
+    }
+    offered
+        .into_iter()
+        .filter_map(|(key, unique)| unique.map(|_| key))
+        .collect()
+}
+
 /// The same resolution, said in the REPORT's terms: what the source wrote, the
 /// file it names when this analysis found one, and which of the three things
 /// that failure means when it did not.
@@ -10962,14 +11081,42 @@ pub fn classify_dependency_targets(
     use crate::models::DependencyType;
 
     let resolver = import_resolver_over(parsed_files, file_paths, containment_root, anchor, ctx);
+    // Index only actual authored Imports of languages that request bare-type
+    // lookup. Most analyses pay no per-dependency allocation for this table.
+    let mut imports_by_source = HashMap::<&str, Vec<&str>>::new();
+    if parsed_files.iter().any(|file| matches!(file.language, Language::External(module) if module.module().imported_type_references())) {
+        for dep in deps.iter().filter(|dep| dep.dep_type == DependencyType::Imports) {
+            if matches!(resolver.file_language.get(dep.source.as_str()), Some(Language::External(module)) if module.module().imported_type_references()) {
+                imports_by_source.entry(&dep.source).or_default().push(&dep.target);
+            }
+        }
+    }
 
     deps.iter()
         .map(|dep| {
             let mut out = dep.clone();
-            // Only an IMPORT points at a module. The other kinds already name
-            // an entity in this report (`Extends`, `Implements`, the FFI and
-            // state-flow edges), and saying "outside" about them would be
-            // answering a question nobody asked.
+            // Opted-in external qualified inheritance references use the
+            // same declared-module index, but remain report-only hierarchy
+            // edges. Never overwrite an adapter's existing classification.
+            if dep.dep_type == DependencyType::Extends && dep.resolution.is_none() {
+                let imports = dep
+                    .source
+                    .split_once("::")
+                    .and_then(|(file, _)| imports_by_source.get(file))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                if let Some((index, resolution)) = resolver.classify_type_reference(
+                    &dep.target,
+                    &dep.source,
+                    parsed_files,
+                    imports,
+                ) {
+                    out.resolved_target = index.map(|idx| file_paths[idx].clone());
+                    out.resolution = Some(resolution);
+                }
+                return out;
+            }
+            // Other non-import edges retain their authored target and status.
             if dep.dep_type != DependencyType::Imports {
                 return out;
             }
@@ -11408,6 +11555,7 @@ fn import_resolver_over<'a>(
     )
     .with_packages(&declared_packages(parsed_files))
     .with_top_level(&kotlin_top_level(parsed_files))
+    .with_declared_modules(parsed_files)
 }
 
 /// The package or namespace each Java, Kotlin and C# file declares.
