@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use super::is_config_governed;
-use super::language_module::ModuleNameCase;
+use super::language_module::{ExternalLanguage, ModuleNameCase};
 use super::{Language, ParsedFile};
 use crate::models::ConfigInputKind;
 
@@ -164,6 +164,9 @@ impl FileIndexes {
         }
     }
 
+    /// Retrieve the candidate file indices for a final path segment. Build the
+    /// ASCII-folded buckets only on the first opted-in lookup, retaining all
+    /// candidates (including names that differ only by case).
     fn generic_candidates(&self, last: &str, folded: bool) -> Option<&[usize]> {
         if !folded {
             return self.generic_by_last_seg.get(last).map(Vec::as_slice);
@@ -1411,26 +1414,44 @@ impl<'a> ImportResolver<'a> {
         if target.is_empty() {
             return false;
         }
-        // A declared module is evidence about this tree, even when its name
-        // also names a standard-library unit. Ambiguous local declarations
-        // must not be reclassified as outside. Only an absent name can fall
-        // back to the module's known-external policy.
-        if let Some(Language::External(module)) = self.file_language.get(source_file).copied() {
-            let implementation = module.module();
-            if let Some(case) = implementation.declared_module_imports() {
-                let key = declared_module_key(module.name(), target, case);
-                return self.declared_modules.contains_key(&key)
-                    || !implementation.is_known_external_import(target);
-            }
-            if implementation.is_known_external_import(target) {
-                return false;
+        let language = self.file_language.get(source_file).copied();
+        if let Some(Language::External(module)) = language {
+            if let Some(claimed) = self.external_tree_claim(module, target) {
+                return claimed;
             }
         }
         // A relative path, in every language that writes one this way.
         if target.starts_with("./") || target.starts_with("../") {
             return true;
         }
-        match self.file_language.get(source_file).copied() {
+        self.language_tree_claim(language, target, source_file)
+    }
+
+    /// A declared local module (including an ambiguous one) takes precedence
+    /// over a registered language's known-external policy. No answer leaves
+    /// relative paths and the ordinary language rules to classify the import.
+    fn external_tree_claim(&self, module: ExternalLanguage, target: &str) -> Option<bool> {
+        let implementation = module.module();
+        if let Some(case) = implementation.declared_module_imports() {
+            let key = declared_module_key(module.name(), target, case);
+            return Some(
+                self.declared_modules.contains_key(&key)
+                    || !implementation.is_known_external_import(target),
+            );
+        }
+        implementation
+            .is_known_external_import(target)
+            .then_some(false)
+    }
+
+    /// Apply the remaining language-specific evidence for unresolved imports.
+    fn language_tree_claim(
+        &self,
+        language: Option<Language>,
+        target: &str,
+        source_file: &str,
+    ) -> bool {
+        match language {
             Some(Language::Rust) => is_rust_crate_route(target),
             // Python writes an explicit relative import as a leading dot.
             Some(Language::Python) => target.starts_with('.'),
@@ -1624,14 +1645,8 @@ impl<'a> ImportResolver<'a> {
         let mut found: Option<(usize, String)> = None;
         for authored in imports {
             let qualifier = authored.trim().trim_matches('"').trim_matches('\'');
-            let module_key = declared_module_key(language, qualifier, case);
-            let [index] = self.declared_modules.get(&module_key)?.as_slice() else {
-                return None;
-            };
-            let file = parsed_files.get(*index)?;
-            if file.file_path != self.file_paths[*index] {
-                return None;
-            }
+            let (index, file) =
+                self.unique_imported_module(language, qualifier, case, parsed_files)?;
             let type_key = qualified_type_key(&format!("{qualifier}.{target}"), case)?;
             if file
                 .facts
@@ -1653,6 +1668,23 @@ impl<'a> ImportResolver<'a> {
             }
         }
         found.map(|(index, _)| index)
+    }
+
+    /// Identify a uniquely declared imported module and verify its record
+    /// against the indexed file path before using its type evidence.
+    fn unique_imported_module<'p>(
+        &self,
+        language: &str,
+        qualifier: &str,
+        case: ModuleNameCase,
+        parsed_files: &'p [ParsedFile],
+    ) -> Option<(&usize, &'p ParsedFile)> {
+        let module_key = declared_module_key(language, qualifier, case);
+        let [index] = self.declared_modules.get(&module_key)?.as_slice() else {
+            return None;
+        };
+        let file = parsed_files.get(*index)?;
+        (file.file_path == self.file_paths[*index]).then_some((index, file))
     }
 
     /// Main entry point. Returns index into `file_paths`.
@@ -1734,24 +1766,40 @@ impl<'a> ImportResolver<'a> {
                 .or_else(|| self.a_type_of_a_package(target)),
             Some(Language::C | Language::Cpp) => self.resolve_include(target, source_file),
             Some(Language::Php) => self.resolve_php_class(target, source_file),
-            Some(lang @ Language::External(module)) => {
-                let implementation = module.module();
-                if let Some(case) = implementation.declared_module_imports() {
-                    let key = declared_module_key(module.name(), target, case);
-                    match self.declared_modules.get(&key).map(Vec::as_slice) {
-                        Some([file]) => Some(*file),
-                        Some(_) => None, // local ambiguity is never an external name
-                        None => self.resolve_declared_explicit_file(target, source_file, lang),
-                    }
-                } else if implementation.is_known_external_import(target) {
-                    None
-                } else if implementation.case_insensitive_file_stem_imports() {
-                    self.resolve_generic_with_policy(target, Some(lang))
-                } else {
-                    self.resolve_generic(target)
-                }
+            Some(Language::External(module)) => {
+                self.resolve_external_import(module, target, source_file)
             }
             _ => self.resolve_generic(target),
+        }
+    }
+
+    /// Registered languages choose between explicit module declarations and
+    /// their generic file-name policy. A locally ambiguous declaration is not
+    /// eligible for a file-name fallback.
+    fn resolve_external_import(
+        &self,
+        module: ExternalLanguage,
+        target: &str,
+        source_file: &str,
+    ) -> Option<usize> {
+        let implementation = module.module();
+        if let Some(case) = implementation.declared_module_imports() {
+            let key = declared_module_key(module.name(), target, case);
+            match self.declared_modules.get(&key).map(Vec::as_slice) {
+                Some([file]) => Some(*file),
+                Some(_) => None, // local ambiguity is never an external name
+                None => self.resolve_declared_explicit_file(
+                    target,
+                    source_file,
+                    Language::External(module),
+                ),
+            }
+        } else if implementation.is_known_external_import(target) {
+            None
+        } else if implementation.case_insensitive_file_stem_imports() {
+            self.resolve_generic_with_policy(target, Some(Language::External(module)))
+        } else {
+            self.resolve_generic(target)
         }
     }
 
@@ -3629,6 +3677,9 @@ fn is_segment_suffix(stem: &str, target: &str) -> bool {
     is_segment_suffix_with_case(stem, target, false)
 }
 
+/// Match a nonempty whole-segment suffix with the selected case policy.
+/// ASCII folding changes comparison only; the separator boundary and byte
+/// length must still match exactly.
 fn is_segment_suffix_with_case(stem: &str, target: &str, ignore_ascii_case: bool) -> bool {
     if target.is_empty() {
         return false;

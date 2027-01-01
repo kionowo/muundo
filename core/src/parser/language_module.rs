@@ -66,6 +66,8 @@ pub(crate) fn qualified_type_key(target: &str, case: ModuleNameCase) -> Option<S
     })
 }
 
+/// Compare authored module or type names according to their registered
+/// language's case policy; only ASCII letters fold in insensitive mode.
 pub(crate) fn module_name_matches(a: &str, b: &str, case: ModuleNameCase) -> bool {
     match case {
         ModuleNameCase::Exact => a == b,

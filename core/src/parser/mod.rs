@@ -5603,53 +5603,7 @@ fn parse_read_source(
     // folded `cyclomatic` above. This lets the analyzer drop the tree before the
     // serial passes run instead of retaining every file's AST (peak RSS).
     let mut facts = prematerialize_facts(&tree, read_as, &file_path, language);
-    if let Language::External(module) = language {
-        if let Some(case) = module.module().declared_module_imports() {
-            // Mapped extraction already discarded synthetic/inserted entities.
-            // Only symbols offered for real module declarations of this very
-            // file can name it in a later import; reject a dangling export.
-            let declarations: std::collections::HashSet<&str> = entities
-                .iter()
-                .filter(|entity| {
-                    entity.file_path == file_path
-                        && entity.entity_type == crate::models::EntityKind::Module
-                })
-                .map(|entity| entity.qualified_name.as_str())
-                .collect();
-            facts.declared_import_modules = module_links
-                .exports
-                .iter()
-                .filter(|export| {
-                    !export.symbol.is_empty() && declarations.contains(export.entity.as_str())
-                })
-                .map(|export| export.symbol.clone())
-                .collect();
-            if module.module().qualified_type_references() {
-                facts.qualified_import_types = verified_qualified_type_exports(
-                    &entities,
-                    &module_links,
-                    &facts.declared_import_modules,
-                    &file_path,
-                    case,
-                );
-                if module.module().imported_type_references() {
-                    facts.local_type_names = entities
-                        .iter()
-                        .filter(|entity| {
-                            entity.file_path == file_path
-                                && matches!(
-                                    entity.entity_type,
-                                    crate::models::EntityKind::Class
-                                        | crate::models::EntityKind::Struct
-                                        | crate::models::EntityKind::Interface
-                                )
-                        })
-                        .map(|entity| entity.name.clone())
-                        .collect();
-                }
-            }
-        }
-    }
+    record_declared_import_facts(&mut facts, language, &entities, &module_links, &file_path);
     facts.module_links = module_links;
     add_the_inline_namespaces_macros_open(&mut facts, macros, language, (&tree, &source_str));
 
@@ -5694,6 +5648,65 @@ fn parse_read_source(
         }
     }
     Ok(parsed)
+}
+
+/// Retain only verified declarations from a registered module's exports,
+/// together with its opt-in type evidence. Mapped extraction has already
+/// discarded synthetic entities; nothing here may invent a module or type.
+fn record_declared_import_facts(
+    facts: &mut PrematFacts,
+    language: Language,
+    entities: &[crate::models::Entity],
+    module_links: &language_module::ModuleLinks,
+    file_path: &str,
+) {
+    if let Language::External(module) = language {
+        if let Some(case) = module.module().declared_module_imports() {
+            // Mapped extraction already discarded synthetic/inserted entities.
+            // Only symbols offered for real module declarations of this very
+            // file can name it in a later import; reject a dangling export.
+            let declarations: std::collections::HashSet<&str> = entities
+                .iter()
+                .filter(|entity| {
+                    entity.file_path == file_path
+                        && entity.entity_type == crate::models::EntityKind::Module
+                })
+                .map(|entity| entity.qualified_name.as_str())
+                .collect();
+            facts.declared_import_modules = module_links
+                .exports
+                .iter()
+                .filter(|export| {
+                    !export.symbol.is_empty() && declarations.contains(export.entity.as_str())
+                })
+                .map(|export| export.symbol.clone())
+                .collect();
+            if module.module().qualified_type_references() {
+                facts.qualified_import_types = verified_qualified_type_exports(
+                    entities,
+                    module_links,
+                    &facts.declared_import_modules,
+                    file_path,
+                    case,
+                );
+                if module.module().imported_type_references() {
+                    facts.local_type_names = entities
+                        .iter()
+                        .filter(|entity| {
+                            entity.file_path == file_path
+                                && matches!(
+                                    entity.entity_type,
+                                    crate::models::EntityKind::Class
+                                        | crate::models::EntityKind::Struct
+                                        | crate::models::EntityKind::Interface
+                                )
+                        })
+                        .map(|entity| entity.name.clone())
+                        .collect();
+                }
+            }
+        }
+    }
 }
 
 /// The text a language module rewrote a file to before its grammar reads it
