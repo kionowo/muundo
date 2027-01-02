@@ -5,7 +5,7 @@ number on every package of muundo's own. The three grammars it patches keep
 their upstream version with a `-muundo.N` suffix, and are published from the
 same tag.
 
-## 0.2.1 — Unreleased
+## 0.2.1 — 2027-01-02
 
 ### Added
 
