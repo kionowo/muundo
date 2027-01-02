@@ -41,7 +41,7 @@ toml = { version = "1.1.6", default-features = false, features = ["std", "parse"
 # The grammar the test program's language module reads, under another name.
 tree-sitter-python = { workspace = true }
 # The checksum of the embedded viewer.
-sha2 = "0.10"
+sha2 = "0.11"
 
 # A program built on the command line, with a language module of its own. Its
 # own `main`: the binary is both the tests and the program they run, one
